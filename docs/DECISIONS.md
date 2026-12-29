@@ -70,7 +70,7 @@ seconds. Rejected: a setting for either, which no wanted program needs, and
 a smaller heap, which would cap real data.
 
 **D10. What no wanted program uses of the forms step 1 built.** *(Default,
-from D4)* A local `defun` can call itself but not one written after it, and
+from D4; kept by the user, 29 December 2026: "Keep both differences")* A local `defun` can call itself but not one written after it, and
 a name used before the `let` that binds it isn't refused when loaded: both
 are `(error unbound name)` when run. No `apply`. Rejected: the first one's
 `IN` node and its check.
@@ -124,7 +124,7 @@ held in the scheduler's tables, so it takes none of the two heap kinds left.
 A pid is a number, and past 2^30 a float. Rejected: `Process.slight`, as the
 first one has.
 
-**D18. A process call is not an effect inside `proc/run`.** *(Default)* The
+**D18. A process call is not an effect inside `proc/run`.** *(Default; kept by the user, 29 December 2026: "Keep both differences")* The
 first one performs each, so a `handle` inside a process sees `(proc/send 2
 x)`, and a payload nothing in the process handles is passed to a handler
 around `proc/run`. Here the calls go straight to the scheduler, and such a
