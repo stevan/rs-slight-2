@@ -12,3 +12,8 @@
   where an error's continuation was, and had one case backwards. It was
   cheap to find because the expected output came from the oracle, not from
   either of them. Passing hints on is worth it; trusting them isn't.
+- **A green step that breaks a rule.** A small model met a memory rule it
+  couldn't keep, wrote a decision marked "open, against CLAUDE.md", and
+  finished with every test passing. The tests weren't the gate; reading the
+  report was. A lead's brief should say to read the decisions a step added,
+  and what to do with one that breaks a rule.
