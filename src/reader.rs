@@ -13,6 +13,8 @@ enum Open {
 pub struct Reader<'a> {
     src: &'a str,
     pos: usize,
+    /// Names it reads are made while running, and may be freed (D21).
+    dynamic: bool,
 }
 
 fn delimits(c: char) -> bool {
@@ -29,8 +31,14 @@ fn is_number(s: &str) -> bool {
 }
 
 impl<'a> Reader<'a> {
+    /// For the program's own text, whose names are pinned.
     pub fn new(src: &'a str) -> Reader<'a> {
-        Reader { src, pos: 0 }
+        Reader { src, pos: 0, dynamic: false }
+    }
+
+    /// For text read while running, whose names may be freed.
+    pub fn dynamic(src: &'a str) -> Reader<'a> {
+        Reader { src, pos: 0, dynamic: true }
     }
 
     fn peek(&self) -> Option<char> {
@@ -126,14 +134,14 @@ impl<'a> Reader<'a> {
                         // `:name` is `'name`, and just the name under one.
                         _ => match token.strip_prefix(':') {
                             Some(name) => {
-                                let datum = atom(heap, syms, name);
+                                let datum = atom(heap, syms, name, self.dynamic);
                                 if quotes > 0 {
                                     datum
                                 } else {
-                                    quoted(heap, syms, datum)
+                                    quoted(heap, syms, datum, self.dynamic)
                                 }
                             }
-                            None => atom(heap, syms, token),
+                            None => atom(heap, syms, token, self.dynamic),
                         },
                     }
                 }
@@ -143,7 +151,7 @@ impl<'a> Reader<'a> {
                     Some(Open::Quote) => {
                         open.pop();
                         quotes -= 1;
-                        datum = quoted(heap, syms, datum);
+                        datum = quoted(heap, syms, datum, self.dynamic);
                     }
                     Some(Open::List(items)) => {
                         items.push(datum);
@@ -156,16 +164,16 @@ impl<'a> Reader<'a> {
     }
 }
 
-fn atom(heap: &mut Heap, syms: &mut Symbols, token: &str) -> Word {
+fn atom(heap: &mut Heap, syms: &mut Symbols, token: &str, dynamic: bool) -> Word {
     if is_number(token) {
         heap.number(token.parse().expect("checked by is_number"), false)
     } else {
-        syms.intern(token)
+        syms.intern_as(token, dynamic)
     }
 }
 
-fn quoted(heap: &mut Heap, syms: &mut Symbols, datum: Word) -> Word {
+fn quoted(heap: &mut Heap, syms: &mut Symbols, datum: Word, dynamic: bool) -> Word {
     let rest = heap.cons(datum, Word::NIL);
-    let quote = syms.intern("quote");
+    let quote = syms.intern_as("quote", dynamic);
     heap.cons(quote, rest)
 }

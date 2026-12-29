@@ -152,13 +152,23 @@ or booleans. `dict/keys` comes in bit order, which the reference doesn't
 promise; `word-count` sorts its own output. Printed as `#<dict>`, which the
 reference doesn't say.
 
-**D21. `str/to-sym` interns, and symbols are never collected (open).** *(Default,
-against CLAUDE.md's memory rule)* `transfers` and `word-count` need `str/to-sym`
-for their keys, and no wanted program can change to avoid it. So symbols stay
-as the reader makes them, in one table that only grows, and a program that
-reads endless distinct words piles them up. A fix would mark the symbols
-that heap cells, globals and registers hold and reuse the rest, which is a
-step of its own. Rejected: strings as keys, which the reference doesn't allow.
+**D21. Names a program makes while running are collected.** *(Default, from
+CLAUDE.md's memory rule)* `str/to-sym` and `code/parse` make names with
+`intern_dynamic`; the reader and resolver, the machine's own error names and
+the builtins' names pin theirs with `intern`, and a name read from the program
+after being made at runtime is pinned too. A collection marks each symbol word
+it reaches (the heap's cells, the roots, arguments, and every word the
+scheduler holds: queued and parked processes, mailboxes, unclaimed outcomes),
+and then frees each unmarked dynamic name: it leaves the name table and the
+index, and its id goes on a free list that the next new name takes. Pinned
+names are never freed, so code and globals never see a reused id; nothing in
+Rust keeps a runtime symbol's id across a collection, since collections happen
+only between steps. Tests: `tests/limits.rs` (a million new names end with as
+many names and as much heap as ten thousand) and `t/424-symbols-kept` (names
+held in a dictionary, a mailbox and a parked process survive thousands of
+collections). Rejected: weak references in the table (the trace already
+visits every holder, so nothing more is needed), and reclaiming names only at
+the end of a `proc/run` (a long loop would still grow).
 
 **D22. `io/read-line` holds every process while it waits.** *(Default, from
 the plan's step 4)* It is a plain read on standard input inside the builtin,

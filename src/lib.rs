@@ -61,6 +61,18 @@ impl<'o> Slight<'o> {
         self.machine.heap.bytes()
     }
 
+    /// Collects now, with nothing running, so that what's left is what is
+    /// held (D21).
+    pub fn collect(&mut self) {
+        self.machine.collect();
+    }
+
+    /// The names the table holds now: the pinned ones and those made while
+    /// running that nothing has freed yet.
+    pub fn symbol_count(&self) -> usize {
+        self.machine.syms.count()
+    }
+
     /// Runs a program, a top-level form at a time. An error is what to say
     /// after the program's name.
     pub fn run(&mut self, source: &str) -> Result<(), String> {

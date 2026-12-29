@@ -84,12 +84,15 @@ impl<'o> Machine<'o> {
         self.until_stress = every;
     }
 
-    fn collect(&mut self) {
+    pub(crate) fn collect(&mut self) {
         let roots = [self.c, self.e, self.k, self.m];
         let globals = self.globals.values.iter().copied();
         let processes = self.scheds.iter().flat_map(Sched::roots);
+        let args = self.args.iter().copied();
         self.heap
-            .collect(roots.into_iter().chain(globals).chain(processes));
+            .collect(roots.into_iter().chain(globals).chain(processes).chain(args));
+        let heap = &self.heap;
+        self.syms.free_unreachable(|id| heap.symbol_live(id));
     }
 
     /// Runs one top-level form's code. An error is the payload that nothing

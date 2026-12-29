@@ -142,3 +142,32 @@ fn forking_and_forgetting_leaves_nothing_behind() {
     };
     assert_eq!(turns(1_000), turns(100_000));
 }
+
+/// Runs a program, then collects with nothing running. What's left is what
+/// the program holds: its heap, and the names in its table (D21).
+fn run_and_collect(source: &str) -> (Result<(), String>, usize, usize) {
+    let mut out = Vec::new();
+    let mut slight = Slight::new(&mut out);
+    let result = slight.run(source);
+    slight.collect();
+    (result, slight.heap_bytes(), slight.symbol_count())
+}
+
+#[test]
+fn a_longer_loop_of_new_names_needs_no_more_names_or_heap() {
+    // Every turn makes a name nothing keeps, so a loop of a million must end
+    // with as many names and as much heap as one of ten thousand. (The
+    // strings the loop makes size the text arena once, by ten thousand
+    // turns, and then it holds that size.)
+    let names = |n: u32| {
+        let (result, bytes, symbols) = run_and_collect(&format!(
+            "(defun go (i n)
+                 (if (< i n) (do (str/to-sym (concat \"name \" i)) (go (inc i) n)) :done))
+             (print (go 0 {n}))"
+        ));
+        assert_eq!(result, Ok(()));
+        (bytes, symbols)
+    };
+    assert_eq!(names(10_000), names(1_000_000));
+}
+

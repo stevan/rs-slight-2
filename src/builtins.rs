@@ -351,10 +351,10 @@ fn str_lc(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
     string(m, &lower)
 }
 
-/// Symbols are never collected, so this can grow without end: see DECISIONS.md.
+/// The name is freed once nothing holds the symbol (D21).
 fn str_to_sym(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
     let name = text(m, a[0])?.to_string();
-    Ok(m.syms.intern(&name))
+    Ok(m.syms.intern_dynamic(&name))
 }
 
 /// `(str/format-num n width)`, padded on the left with the characters of
@@ -563,7 +563,7 @@ fn read_line(m: &mut Machine) -> Result<Word, Fault> {
 /// One form, read as data and not run. Text with no form is `()`.
 fn code_parse(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
     let src = text(m, a[0])?.to_string();
-    match crate::reader::Reader::new(&src).read(&mut m.heap, &mut m.syms) {
+    match crate::reader::Reader::dynamic(&src).read(&mut m.heap, &mut m.syms) {
         Ok(Some(w)) => Ok(w),
         Ok(None) => Ok(Word::NIL),
         Err(message) => {

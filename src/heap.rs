@@ -2,7 +2,7 @@
 //! it. Strings keep their bytes in a text arena. Mark and sweep, run only
 //! between machine steps; frames are freed as soon as they're popped.
 
-use crate::word::Word;
+use crate::word::{Tag, Word};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
@@ -79,6 +79,8 @@ pub struct Heap {
     added_in_step: usize,
     collect_due: bool,
     mark_stack: Vec<Word>,
+    /// Bit n: symbol n is in something the last collection reached (D21).
+    live_symbols: Vec<u64>,
 }
 
 impl Default for Heap {
@@ -103,6 +105,7 @@ impl Heap {
             added_in_step: 0,
             collect_due: false,
             mark_stack: Vec::new(),
+            live_symbols: Vec::new(),
         };
         heap.grow(START_CELLS);
         heap
@@ -281,12 +284,36 @@ impl Heap {
         self.added_in_step = 0;
     }
 
+    /// Notes a symbol that a word is, so the collector can free the names
+    /// nothing reached. Words that aren't references are only ever this or
+    /// a number, a boolean or a builtin.
+    fn reach_word(&mut self, w: Word) {
+        if let Tag::Symbol(id) = w.tag() {
+            let word = id as usize / 64;
+            if self.live_symbols.len() <= word {
+                self.live_symbols.resize(word + 1, 0);
+            }
+            self.live_symbols[word] |= 1 << (id % 64);
+        }
+    }
+
+    /// Whether the last collection reached the symbol with this id.
+    pub fn symbol_live(&self, id: u32) -> bool {
+        self.live_symbols
+            .get(id as usize / 64)
+            .is_some_and(|bits| bits & (1 << (id % 64)) != 0)
+    }
+
     fn mark(&mut self, root: Word) {
         self.mark_stack.push(root);
         while let Some(mut w) = self.mark_stack.pop() {
             // Follow the second word here and queue the first, so that
             // long chains need almost no stack.
-            while w.is_ref() {
+            loop {
+                if !w.is_ref() {
+                    self.reach_word(w);
+                    break;
+                }
                 let i = w.index();
                 let meta = self.meta[i];
                 if meta & (MARK | PERMANENT) != 0 {
@@ -294,12 +321,15 @@ impl Heap {
                 }
                 self.meta[i] = meta | MARK;
                 let kind = KINDS[(meta & KIND) as usize];
+                // A float's and a string's words are numbers and offsets.
                 if kind == Kind::Float || kind == Kind::Str {
                     break;
                 }
                 let [a, b] = self.cells[i];
                 if a.is_ref() {
                     self.mark_stack.push(a);
+                } else {
+                    self.reach_word(a);
                 }
                 w = b;
             }
@@ -324,6 +354,7 @@ impl Heap {
     }
 
     pub fn collect(&mut self, roots: impl Iterator<Item = Word>) {
+        self.live_symbols.clear();
         for root in roots {
             self.mark(root);
         }

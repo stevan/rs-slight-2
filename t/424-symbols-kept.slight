@@ -1,0 +1,26 @@
+; A name a program makes while running is freed once nothing holds it. One
+; in a dictionary, one in a mailbox and one in a parked process's frames
+; must still be there after thousands of collections, and the names made
+; in between go.
+(defun churn (i n)
+    (when (< i n)
+        (str/to-sym (concat "junk " i))
+        (churn (inc i) n)))
+
+(defun parker (kept)
+    (recv ((:never) (print "never" kept))))
+
+(defun waiter (kept)
+    (churn 0 3000)
+    (let got (recv ((:hold m) (list kept m))))
+    got)
+
+(proc/run (lambda ()
+    (let key (str/to-sym "key"))
+    (let d (dict/put () key (str/to-sym "value")))
+    (let parked (fork (parker (str/to-sym "parked"))))
+    (let w (fork (waiter (str/to-sym "kept"))))
+    (proc/send w (list :hold (str/to-sym "mail")))
+    (churn 0 3000)
+    (print (dict/get d (str/to-sym "key") :missing))
+    (pprint (proc/join w))))
