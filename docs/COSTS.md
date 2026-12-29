@@ -5,3 +5,8 @@ often a step went back, and to which model.
 
 | Step | Builder | Tokens | Tool uses | Minutes | Again | Wanted running | Lines of Rust and slight |
 |---|---|---|---|---|---|---|---|
+| 1 | Sonnet | 208,057 | 31 | 19 | no | 1 of 11 | 2,046 |
+
+"Tokens" is the Agent tool's own figure, which is about the size of the
+builder's context when it ended. Counting every request, step 1 was 3.9
+million, of which 0.5 million weren't cache reads.
