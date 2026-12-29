@@ -1,0 +1,40 @@
+;; There are no patterns and no sort, so both are written out here.
+(define letters "abcdefghijklmnopqrstuvwxyz")
+
+(defun words (text)
+    (let blanked (str/join "" (map (lambda (c) (if (< (str/index-of letters c) 0) " " c)) (str/split (str/lc text) ""))))
+    (filter (lambda (w) (> (str/len w) 0)) (str/split blanked " ")))
+
+(defun read-words (found)
+    (let line (io/read-line))
+    (if (nil? line) found (read-words (append found (words line)))))
+
+(defun count-words (all)
+    (list/foldl () (lambda (count w) (let k (str/to-sym w)) (dict/put count k (inc (dict/get count k 0)))) all))
+
+;; Each item is (n word); the most first, and then by the word.
+(defun before? (a b)
+    (if (== (car a) (car b)) (str/before? (cadr a) (cadr b)) (> (car a) (car b))))
+
+(defun str/before? (a b)
+    (cond
+        ((== a "") #true)
+        ((== b "") #false)
+        (#true
+            (let x (str/index-of letters (str/sub a 0 1)))
+            (let y (str/index-of letters (str/sub b 0 1)))
+            (if (== x y) (str/before? (str/sub a 1 (str/len a)) (str/sub b 1 (str/len b))) (< x y)))))
+
+(defun insert (item sorted)
+    (cond
+        ((nil? sorted) (list item))
+        ((before? item (car sorted)) (cons item sorted))
+        (#true (cons (car sorted) (insert item (cdr sorted))))))
+
+(proc/run (lambda ()
+    (let all (read-words ()))
+    (let count (count-words all))
+    (let items (map (lambda (k) (list (dict/get count k 0) (str/concat k))) (dict/keys count)))
+    (print (length all) " words, " (length items) " different")
+    (map (lambda (item) (print (str/format-num (car item) 4) " " (cadr item)))
+        (take 10 (list/foldl () (lambda (sorted item) (insert item sorted)) items)))))

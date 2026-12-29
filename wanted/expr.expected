@@ -1,0 +1,11 @@
+f(x)   = ((3 * x * x + 2 * x) + 7)
+f(5)   = 92
+f'(x)  = (3 * (x + x) + 2)
+f'(5)  = 32
+f''(x) = 6
+f has 11 nodes, and f' has 7
+g(x)   = (-x * x + 1)
+g(5)   = -24
+g'(x)  = -(x + x)
+g''(x) = -2
+g has 3 nodes, counting what is under the minus as none

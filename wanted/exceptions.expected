@@ -1,0 +1,2 @@
+(caught (error not-a-pair 5))
+42

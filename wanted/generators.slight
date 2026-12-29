@@ -1,0 +1,19 @@
+;; A generator is a thunk that performs (proc/yield x). Running it under the
+;; handler `list` turns each perform into a plain value: (payload k).
+
+(defun start (thunk) (handle (lambda () (do (thunk) '(done))) list))
+(defun next (k) (resume k '()))
+
+;; An event is (done), or ((yield value) k): what was yielded, and the
+;; rest of the generator.
+(defun gen-take (n event)
+  (if (== n 0) ()
+      (match event
+        ((:done)              ())
+        (((:yield value) k)   (cons value (gen-take (dec n) (next k)))))))
+
+(defun count-from (i)
+  (do (perform (list 'yield i))
+      (count-from (+ i 1))))
+
+(pprint (gen-take 10 (start (lambda () (count-from 1)))))

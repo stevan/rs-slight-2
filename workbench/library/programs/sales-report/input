@@ -1,0 +1,10 @@
+region,person,quarter,amount
+North,Ann,1,12500.50
+North,Ann,2,13200.00
+North,Bob,1,9800.25
+South,Cid,1,15300.00
+South,Cid,2,14100.75
+South,Dee,2,8800.10
+East,Eve,1,10400.00
+East,Eve,2,12950.40
+West,Fay,2,6100.00

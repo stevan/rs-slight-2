@@ -1,0 +1,23 @@
+;; Nothing is mutated, so a multiple is found by asking the primes so far.
+(defun divides-one? (n primes)
+    (cond
+        ((nil? primes) #false)
+        ((> (* (car primes) (car primes)) n) #false)
+        ((== (% n (car primes)) 0) #true)
+        (#true (divides-one? n (cdr primes)))))
+
+(defun find-primes (limit)
+    (list/foldl () (lambda (found n)
+        (if (divides-one? n found) found (append found (list n))))
+        (range 2 limit 1)))
+
+(defun pairs (primes)
+    (cond
+        ((nil? (cdr primes)) 0)
+        (#true (+ (if (== (- (cadr primes) (car primes)) 2) 1 0) (pairs (cdr primes))))))
+
+(define found (find-primes 1000))
+(print (length found) " primes")
+(print (str/join " " (take 10 found)))
+(print (str/join " " (skip (- (length found) 5) found)))
+(print (pairs found) " pairs two apart")

@@ -1,0 +1,21 @@
+(defun ponger ()
+    (recv
+        ((:ping n from)
+            (tty/write "ping " n \n)
+            (send from n)
+            (ponger))
+        ((:stop) ())))
+
+(defun pinger (other n last)
+    (cond
+        ((> n last) (send other (list :stop)))
+        (#true
+            (send other (list :ping n $$))
+            (tty/write "pong " (recv) \n)
+            (pinger other (+ n 1) last))))
+
+(let other (fork ponger))
+(join (fork pinger other 1 3))
+(join other)
+(tty/write "finished" \n)
+()

@@ -1,0 +1,16 @@
+(defun ponger ()
+    (recv
+        ((:ping n from)
+            (print "ping " n)
+            (proc/send from n)
+            (ponger))
+        ((:stop) ())))
+
+(proc/run (lambda ()
+    (let other (fork (ponger)))
+    (ctl/dotimes 1 4 (lambda (n)
+        (proc/send other (list :ping n (proc/self)))
+        (print "pong " (proc/recv))))
+    (proc/send other (list :stop))
+    (proc/join other)
+    (print "finished")))

@@ -1,0 +1,62 @@
+# Decision log
+
+**User** means Stevan decided it; **default** means the plan took it and it
+wasn't discussed, so it's fair to revisit. A number is never reused. An
+entry says what was decided, why, and what was rejected.
+
+## Scope
+
+**D1. A second rs-slight, built with the workbench, beginning with the
+programs the first one already runs.** *(User, 29 December 2026: "For
+rs-slight's wanted/ programs, let's start with ones that rs-slight already
+runs.")* Eleven were chosen for the plan: seven of its examples and four of
+the library's. Left out: `parked`, which is broken in the first one;
+`trace`, which tests stack traces; `collide`, which needs nothing `shapes`
+and `expr` don't; `fib`, kept as a benchmark; and those that need a
+terminal or a clock.
+
+**D2. The first rs-slight, at its commit 54ecf43, is the oracle.**
+*(Default)* It's an existing implementation of the same language, so its
+answers cost nothing and are independent of this one. `make oracle` writes
+a test's `.expected` from it and `make checks` holds every program to it.
+What isn't promised: the words of an uncaught error's stack trace, how a
+closure or a process prints, the order of `dict/keys`, and anything about
+memory or speed. A program meant to differ says `; differs: Dn`. Rejected:
+a referee and models, which cost a quarter of a step each in the designer
+experiment and would only restate what the oracle says.
+
+**D3. The first one's documents may be read, and its source may not.**
+*(Default)* The documents are decisions, and reading them is why this can
+be done cheaply. Copying the code would teach nothing about the method.
+
+**D4. A form or builtin is in when a wanted program uses it.** *(Default)*
+The first one has 392 global names and the eleven programs use 69. Those
+69, by step, are in `PLAN.md`. Rejected: the whole surface, which is most
+of the cost and none of the use.
+
+## Implementation
+
+**D5. Rust with no dependencies: a library, and `slight` as its binary.**
+*(Default, as the first one.)* `slight FILE [-- ARGS]` runs a program and
+prints only what the program prints. An error nobody catches is `FILE:
+unhandled: PAYLOAD` on stderr and exit 1; the first one's stack trace after
+it is not wanted yet.
+
+**D6. `SLIGHT_GC_STRESS=n` collects before every nth step.** *(Default)*
+Built in step 1, with the collector. `make stress` uses 64: the first one's
+tests collected before every step, which was slow enough to keep programs
+small.
+
+**D7. Limits stop a program in the language's own words.** *(Default)*
+Code nested more than 400 forms deep is a syntax error. Data has no limit,
+so reading, printing, comparing and copying it are loops with a list of
+their own. A size is checked before anything is made. (The library's traps
+`deep-nesting` and `size-arithmetic`: the first rs-slight had both.)
+
+## Project
+
+**D8. The work is planned by a large model, led by a medium one, and built
+by medium and small ones.** *(User, 29 December 2026: "use sub agents and
+smaller models (as a continuation of the experiment), the aim is to do it
+as cost/token efficiently as possible"; who does which is a default.)*
+`briefs/lead.md` has the rules, and `COSTS.md` the account.

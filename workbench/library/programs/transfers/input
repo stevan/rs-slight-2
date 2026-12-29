@@ -1,0 +1,6 @@
+ann bob 30
+bob cy 100
+cy ann -5
+ann dee 10
+bob cy 80
+ann ann 10

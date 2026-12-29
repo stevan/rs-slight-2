@@ -1,0 +1,30 @@
+(defun balance-of (balances name)
+    (let k (str/to-sym name))
+    (if (dict/has? balances k) (dict/get balances k 0) (raise (concat "no account " name))))
+
+;; The balances after a transfer. Nothing is changed, so a refusal leaves
+;; the caller holding the balances it had.
+(defun transfer (balances giver taker amount)
+    (let has (balance-of balances giver))
+    (balance-of balances taker)
+    (when (<= amount 0) (raise "the amount must be more than 0"))
+    (when (< has amount) (raise (concat giver " has only " has)))
+    (let less (dict/put balances (str/to-sym giver) (- has amount)))
+    (dict/put less (str/to-sym taker) (+ (balance-of less taker) amount)))
+
+(defun run (balances)
+    (let line (io/read-line))
+    (if (nil? line) balances
+        (do (let parts (str/split line " "))
+            (let after (try
+                (lambda () (transfer balances (car parts) (cadr parts) (code/parse (caddr parts))))
+                (lambda (e) (list :refused (caddr e)))))
+            (match after
+                ((:refused e) (print line ": refused, " e) (run balances))
+                (_ (print line ": done") (run after))))))
+
+(proc/run (lambda ()
+    (let names (list "ann" "bob" "cy"))
+    (let balances (run (dict/with () :ann 100 :bob 50 :cy 0)))
+    (map (lambda (name) (print name " " (balance-of balances name))) names)
+    (print "total " (list/sum (map (lambda (name) (balance-of balances name)) names)))))

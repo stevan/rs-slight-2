@@ -1,0 +1,1500 @@
+<title>/*NAME*/ decisions</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: a sticky bar with six views (the log as a ledger, number in the
+   gutter; where each step stands; the documents; what's open; an entry among
+   its neighbours; an arc map), the log scrolling as a document so anchors and Back work as they do
+   on any page. */
+:root {
+    --bg: #fafbf9;
+    --panel: #f0f2ef;
+    --fg: #1c2220;
+    --muted: #5b6662;
+    --rule: #dbe0dc;
+    --accent: #2a5ca8;
+    --user: #0d7a68;
+    --default: #a9700f;
+    --other: #7a55c4;
+    --retire: #c23a26;
+    --edge: #8a948f;
+    --hit: #fff2a8;
+    --sec-s: 52%;
+    --sec-l: 44%;
+    --read: Charter, "Bitstream Charter", "Iowan Old Style", Georgia, serif;
+    --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --bar: 52px;
+    /* code: slight's words, as its Sublime syntax names them */
+    --hl-k: #9a2a6a; --hl-b: #1f6a86; --hl-n: #2a5ca8; --hl-s: #2d7438; --hl-cm: #77817c;
+    --hl-num: #a8560c; --hl-sym: #6a4bb8; --hl-p: #85600a; --hl-v: #b8361f;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg: #131716; --panel: #1b201e; --fg: #e2e7e4; --muted: #94a09b; --rule: #2b3330;
+    --accent: #79a6ee; --user: #3cc0a6; --default: #e0a743; --other: #a98aed; --retire: #f06a53;
+    --edge: #6c7773; --hit: #4a4316; --sec-s: 55%; --sec-l: 64%; color-scheme: dark;
+    --hl-k: #e58bc6; --hl-b: #6cc4dc; --hl-n: #86b0f2; --hl-s: #8fd08f; --hl-cm: #8c9893; --hl-num: #f0a65e; --hl-sym: #b9a3f2; --hl-p: #e5c16c; --hl-v: #f2806b;
+} }
+:root[data-theme="dark"] {
+    --bg: #131716; --panel: #1b201e; --fg: #e2e7e4; --muted: #94a09b; --rule: #2b3330;
+    --accent: #79a6ee; --user: #3cc0a6; --default: #e0a743; --other: #a98aed; --retire: #f06a53;
+    --edge: #6c7773; --hit: #4a4316; --sec-s: 55%; --sec-l: 64%; color-scheme: dark;
+    --hl-k: #e58bc6; --hl-b: #6cc4dc; --hl-n: #86b0f2; --hl-s: #8fd08f; --hl-cm: #8c9893; --hl-num: #f0a65e; --hl-sym: #b9a3f2; --hl-p: #e5c16c; --hl-v: #f2806b;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--ui); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--panel); }
+a { color: var(--accent); }
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+#bar {
+    position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+    min-height: var(--bar); padding-block: 8px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    background: var(--panel); border-bottom: 1px solid var(--rule);
+}
+#bar h1 { margin: 0; font: 600 15px/1.2 var(--ui); white-space: nowrap; }
+#bar h1 small { font-weight: 400; color: var(--muted); }
+#tabs { display: flex; gap: 2px; background: var(--bg); border: 1px solid var(--rule); border-radius: 7px; padding: 2px; }
+#tabs button { border: 0; background: none; padding: 4px 12px; border-radius: 5px; cursor: pointer; color: var(--muted); }
+#tabs button[aria-selected="true"] { background: var(--panel); color: var(--fg); box-shadow: 0 0 0 1px var(--rule); }
+#search { flex: 1 1 220px; min-width: 0; max-width: 460px; padding: 6px 10px; border: 1px solid var(--rule); border-radius: 7px; background: var(--bg); }
+#count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#theme { margin-left: auto; border: 1px solid var(--rule); background: var(--bg); border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+
+/* A view's own link, #arcs, is its section's id: the browser scrolls to it, and not under the bar. */
+main > section { scroll-margin-top: calc(var(--bar) + 40px); }
+.wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+/* The log */
+#log, #docs { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 32px; padding-block: 20px 60vh; }
+.side { position: sticky; top: calc(var(--bar) + 16px + env(safe-area-inset-top, 0px)); align-self: start; max-height: calc(100vh - var(--bar) - 32px); overflow: auto; font-size: 13px; }
+.side h2 { font: 600 11px/1 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 16px 0 6px; }
+.side h2:first-child { margin-top: 0; }
+#sections { list-style: none; margin: 0; padding: 0; }
+#sections a { display: flex; justify-content: space-between; gap: 8px; padding: 3px 6px 3px 8px; border-left: 3px solid var(--c); color: var(--fg); text-decoration: none; border-radius: 0 4px 4px 0; }
+#sections a:hover { background: var(--panel); }
+#sections a.empty { opacity: .35; }
+#sections .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { border: 1px solid var(--rule); background: var(--bg); border-radius: 99px; padding: 2px 9px; cursor: pointer; font-size: 12px; }
+.chip[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.chip .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+
+#entries { max-width: 50rem; }
+#preamble, .intro { font: 16px/1.55 var(--read); color: var(--muted); }
+.sechead { margin: 40px 0 8px; padding-top: 8px; border-top: 3px solid var(--c); font: 600 20px/1.25 var(--ui); text-wrap: balance; scroll-margin-top: calc(var(--bar) + 16px); }
+.sechead:first-child { margin-top: 0; }
+.entry { display: grid; grid-template-columns: 4.4rem minmax(0, 1fr); gap: 0 14px; padding: 18px 0; border-bottom: 1px solid var(--rule); scroll-margin-top: calc(var(--bar) + 12px); }
+.entry.flash { animation: flash 1.6s ease-out; }
+@keyframes flash { from { background: var(--hit); } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { .entry.flash { animation: none; outline: 2px solid var(--accent); } }
+.gut { text-align: right; }
+.gut a { font: 600 17px/1.35 var(--mono); color: var(--fg); text-decoration: none; font-variant-numeric: tabular-nums; }
+.gut a:hover { color: var(--accent); }
+.entry h3 { margin: 0; font: 600 17px/1.35 var(--read); text-wrap: balance; }
+.meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 6px 0 2px; font-size: 13px; }
+.mark { font: 700 10px/1 var(--ui); letter-spacing: .08em; text-transform: uppercase; padding: 3px 6px; border-radius: 3px; border: 1.5px solid currentColor; }
+.mark.user { color: var(--user); } .mark.default { color: var(--default); } .mark.other, .mark.none { color: var(--other); }
+.attr { font: italic 15px/1.45 var(--read); color: var(--muted); }
+.meta.group { color: var(--muted); }
+.seclabel { font-size: 12px; color: var(--muted); border-left: 3px solid var(--c); padding-left: 6px; }
+.retired { margin: 8px 0 0; padding: 6px 10px; border-left: 3px solid var(--retire); background: var(--panel); font-size: 13px; }
+.retired b { color: var(--retire); }
+.body { font: 16px/1.55 var(--read); }
+.body p { margin: .6em 0; }
+.body ul, .body ol { margin: .5em 0; padding-left: 1.4em; }
+.body li { margin: .25em 0; }
+.body li > p:first-child { margin-top: 0; }
+code { font: .86em/1 var(--mono); background: var(--panel); padding: .1em .3em; border-radius: 3px; overflow-wrap: anywhere; }
+pre { overflow-x: auto; background: var(--panel); padding: 10px; border-radius: 4px; }
+pre code { background: none; padding: 0; line-height: 1.4; }
+pre .k { color: var(--hl-k); font-weight: 600; } pre .b { color: var(--hl-b); } pre .n { color: var(--hl-n); font-weight: 600; }
+pre .s { color: var(--hl-s); } pre .cm { color: var(--hl-cm); font-style: italic; } pre .num, pre .c { color: var(--hl-num); }
+pre .sym { color: var(--hl-sym); } pre .p { color: var(--hl-p); } pre .v { color: var(--hl-v); }
+a.d { text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); font-variant-numeric: tabular-nums; }
+a.d:hover { border-bottom-color: var(--accent); }
+.links { grid-column: 2; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--rule); font-size: 13px; }
+.links:empty { display: none; }
+.links dt { color: var(--muted); }
+.links dd { margin: 0; display: flex; flex-wrap: wrap; gap: 2px 8px; font-variant-numeric: tabular-nums; }
+.links dd a { font-family: var(--mono); font-size: 12.5px; }
+.links .rt { color: var(--retire); }
+.goto { grid-column: 2; display: flex; gap: 14px; margin-top: 6px; font-size: 12.5px; }
+#doclist .chip[aria-pressed="false"], #dfacets .chip[aria-pressed="false"] { opacity: 1; text-decoration: none; }
+#doclist .chip[aria-pressed="true"], #dfacets .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+#dfacets .chip .n { color: var(--muted); font-weight: 400; margin-left: 4px; font-variant-numeric: tabular-nums; }
+#dfacets .chip.none { opacity: .4; }
+#dfacets .clear { margin-top: 10px; }
+#dfacets h2:first-child { margin-top: 16px; }
+.links dd.din { font-family: var(--ui); }
+.links dd.din a { font-family: var(--ui); font-size: 13px; }
+
+/* The documents */
+#doc, #openbody { max-width: 52rem; }
+.dsec { scroll-margin-top: calc(var(--bar) + 12px); }
+.dsec .dh { text-wrap: balance; }
+.dsec[data-level="1"] .dh { font: 600 26px/1.2 var(--ui); margin: 0 0 8px; }
+.dsec[data-level="2"] .dh { font: 600 22px/1.25 var(--ui); margin: 40px 0 6px; padding-top: 12px; border-top: 2px solid var(--rule); }
+.dsec[data-level="3"] .dh { font: 600 18px/1.3 var(--ui); margin: 30px 0 4px; }
+.dsec[data-level="4"] .dh, .dsec[data-level="5"] .dh, .dsec[data-level="6"] .dh { font: 600 16px/1.3 var(--ui); margin: 24px 0 4px; }
+.dsec.flash { animation: flash 1.6s ease-out; }
+.crumb { display: none; font-size: 12px; color: var(--muted); margin-top: 24px; }
+#doc.q .crumb { display: block; }
+#doc.q .dsec .dh { margin-top: 2px; padding-top: 0; border-top: 0; }
+.st { display: inline-block; vertical-align: 3px; margin-left: 4px; font: 700 10px/1 var(--ui); letter-spacing: .06em; text-transform: uppercase; padding: 3px 6px; border-radius: 3px; border: 1.5px solid currentColor; color: var(--muted); }
+.sttext { display: block; margin-top: 3px; font: 400 13px/1.4 var(--ui); color: var(--muted); }
+.st.st-proposed, .dot.st-proposed { color: var(--accent); }
+.st.st-idea, .dot.st-idea { color: var(--other); }
+.st.st-agreed, .dot.st-agreed { color: var(--default); }
+.st.st-begun, .dot.st-begun { color: var(--user); }
+.st.st-retired, .dot.st-retired { color: var(--retire); }
+.tbl { overflow-x: auto; margin: .8em 0; }
+.body table { border-collapse: collapse; font: 13.5px/1.4 var(--ui); }
+.body th, .body td { border: 1px solid var(--rule); padding: 4px 8px; text-align: left; vertical-align: top; }
+.body th { background: var(--panel); }
+.body td code, .body th code { overflow-wrap: normal; }
+#dstatus-box h2 { margin-top: 16px; }
+a.d.drift { border-bottom: 0; text-decoration: underline wavy var(--retire); text-decoration-skip-ink: none; text-underline-offset: 3px; }
+#toc { list-style: none; margin: 0; padding: 0; }
+#toc a { display: flex; align-items: baseline; gap: 6px; padding: 2px 6px; color: var(--fg); text-decoration: none; border-radius: 4px; }
+#toc a:hover { background: var(--panel); }
+#toc li[data-level="2"] a { font-weight: 600; margin-top: 6px; }
+#toc li[data-level="3"] a { padding-left: 16px; }
+#toc li[data-level="4"] a, #toc li[data-level="5"] a { padding-left: 28px; font-size: 12px; }
+#toc li.off { opacity: .3; }
+#toc .t { flex: 1; min-width: 0; }
+.dot { flex: none; display: inline-block; width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; color: var(--muted); }
+.dr { flex: none; color: var(--retire); font-size: 11px; font-variant-numeric: tabular-nums; }
+#open { padding-block: 20px 40vh; }
+#openbody h2 { font: 600 22px/1.25 var(--ui); margin: 36px 0 6px; }
+#openbody h2:first-child { margin-top: 0; }
+#openbody h3 { font: 600 11px/1 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 22px 0 4px; }
+#openbody .n { color: var(--muted); font-variant-numeric: tabular-nums; }
+.olist, .dlist { list-style: none; margin: 0; padding: 0; }
+.olist li, .dlist li { padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.olist li > a { font: 600 16px/1.35 var(--read); }
+.where { font-size: 12px; color: var(--muted); margin-left: 6px; }
+.cites { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 2px 8px; font: 12.5px var(--mono); }
+.dlist blockquote { margin: 6px 0 0; padding-left: 10px; border-left: 3px solid var(--retire); font: 15px/1.5 var(--read); }
+details > summary { cursor: pointer; font: 600 15px/1.4 var(--ui); padding: 10px 0 4px; }
+.note { color: var(--muted); font: 400 13px/1.45 var(--ui); }
+#nomatch { color: var(--muted); font: 16px var(--read); padding: 40px 0; }
+
+/* Around an entry, and the arc map */
+.view { padding-block: 12px 30vh; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-bottom: 10px; font-size: 13px; }
+.controls label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+.controls select, .controls input[type="text"] { padding: 3px 6px; border: 1px solid var(--rule); border-radius: 5px; background: var(--bg); color: var(--fg); }
+.controls input[type="text"] { width: 5.5em; font-family: var(--mono); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.legend i.line { width: 18px; height: 0; border-top: 2px solid; border-radius: 0; }
+.stage { position: relative; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); overflow: hidden; }
+.tip { position: absolute; pointer-events: none; max-width: 340px; padding: 6px 9px; background: var(--panel); border: 1px solid var(--rule); border-radius: 5px; font-size: 12.5px; box-shadow: 0 2px 8px rgb(0 0 0 / .15); z-index: 3; }
+.tip b { font-family: var(--mono); }
+.tip .s { color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+.hint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+svg text { font-family: var(--mono); fill: var(--fg); }
+
+/* Around: columns of cards, the entry in the middle, lines between */
+#nstage { position: relative; }
+#nlinks { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+#ncols { position: relative; display: grid; gap: 0 44px; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) minmax(0, 1fr); }
+#ncols.deep { gap: 0 34px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2.2fr) minmax(0, 1fr) minmax(0, 1fr); }
+.ncol > h3 { font: 600 11px/1.2 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.ncol > h3.sub { margin-top: 18px; }
+.ncol .none { color: var(--muted); font-size: 12.5px; }
+.nc { display: block; margin: 0 0 6px; padding: 5px 8px 5px 9px; border: 1px solid var(--rule); border-left: 4px solid var(--c, var(--muted)); border-radius: 4px; background: var(--bg); color: var(--fg); text-decoration: none; font-size: 12.5px; line-height: 1.3; }
+.nc:hover, .nc.hot { background: var(--panel); border-top-color: var(--accent); border-right-color: var(--accent); border-bottom-color: var(--accent); }
+.nc b { font-family: var(--mono); margin-right: 6px; }
+.nc .w { color: var(--muted); font-size: 11.5px; }
+.nc .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.nc.gone b { color: var(--retire); text-decoration: line-through; }
+.nc.dim, .nc.miss { opacity: .3; }
+.nc.doc { border-left-style: double; }
+#ncentre { position: sticky; top: calc(var(--bar) + 12px + env(safe-area-inset-top, 0px)); max-height: calc(100vh - var(--bar) - 28px); overflow: auto; padding: 0 16px; border: 1px solid var(--rule); border-radius: 6px; background: var(--bg); }
+#ncentre .entry { grid-template-columns: minmax(0, 1fr); border-bottom: 0; }
+#ncentre .gut { text-align: left; }
+#ncentre .links { display: none; }
+#ncentre .goto { grid-column: 1; }
+.nl { fill: none; stroke: var(--edge); stroke-width: 1.2; opacity: .55; }
+.nl.rt { stroke: var(--retire); stroke-width: 1.8; opacity: .85; }
+.nl.off { opacity: .07; }
+.nl.on { opacity: 1; stroke-width: 2; }
+
+/* Arcs: one axis under a lens */
+#astage svg { display: block; width: 100%; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+#astage svg.lens { cursor: grab; }
+#astage svg.panning { cursor: grabbing; }
+.al { font-size: 11px; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
+.al.dim { fill: var(--muted); }
+.al.on { font-weight: 700; fill: var(--accent); }
+.zoom { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.zoom button { min-width: 28px; padding: 2px 8px; border: 1px solid var(--rule); border-radius: 5px; background: var(--bg); cursor: pointer; }
+.zoom output { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; }
+#a-read { max-width: 56rem; margin-top: 8px; }
+#a-read .entry { border-bottom: 0; }
+tr[id] { scroll-margin-top: calc(var(--bar) + 40px); }
+tr.flash td { animation: flash 1.6s ease-out; }
+
+/* Steps: a strip of every step, its parts coloured by state; a table; a card */
+:root { --built: var(--user); --begun: var(--default); --next: var(--accent); --proposed: var(--other); --outlined: var(--muted); }
+#steps { padding-block: 20px 40vh; }
+#s-head h2 { font: 600 22px/1.25 var(--ui); margin: 0 0 4px; }
+#s-strip { display: flex; flex-wrap: wrap; gap: 6px 4px; margin: 16px 0 8px; }
+.sg { display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-decoration: none; color: var(--fg); border-radius: 5px; padding: 3px; border: 1.5px solid transparent; }
+.sg:hover, .sg.on { border-color: var(--accent); }
+.sg .n { font: 600 11px/1 var(--mono); text-align: center; color: var(--muted); }
+.sg.on .n { color: var(--accent); }
+.sg .ps { display: flex; gap: 2px; }
+.sp { width: 22px; height: 22px; border-radius: 3px; background: var(--c); border: 1.5px solid var(--c); font: 600 9px/19px var(--mono); text-align: center; color: var(--bg); }
+.sp.outlined { background: transparent; color: var(--muted); }
+.sbadge { display: inline-block; vertical-align: 2px; margin-left: 6px; font: 700 10px/1 var(--ui); letter-spacing: .06em; text-transform: uppercase; padding: 3px 6px; border-radius: 3px; border: 1.5px solid var(--c); color: var(--c); }
+.slegend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--muted); margin-bottom: 14px; }
+.slegend i { display: inline-block; width: 11px; height: 11px; border-radius: 2px; background: var(--c); border: 1.5px solid var(--c); vertical-align: -1px; margin-right: 5px; }
+.slegend i.outlined { background: transparent; }
+#s-totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 6px 0 22px; align-items: start; }
+.tot { border: 1px solid var(--rule); border-radius: 6px; padding: 10px 12px; background: var(--bg); font-size: 13px; }
+.tot h3 { font: 600 11px/1 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+.tot .big { font: 600 22px/1.1 var(--ui); font-variant-numeric: tabular-nums; }
+.tot .rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; font-variant-numeric: tabular-nums; }
+.tot .rows > span:nth-child(odd) { color: var(--muted); }
+.tot .rows > span:nth-child(even) { text-align: right; }
+.bars { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 3px 8px; align-items: center; font-size: 12.5px; }
+.bars .bar { height: 9px; border-radius: 2px; background: var(--accent); min-width: 2px; }
+.bars .k { color: var(--muted); }
+.bars a.k { color: var(--accent); }
+.bars .v { font-variant-numeric: tabular-nums; text-align: right; }
+#s-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 28px; align-items: start; }
+#s-table table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#s-table th, #s-table td { padding: 5px 6px; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+#s-table th { font: 600 11px/1.2 var(--ui); letter-spacing: .04em; color: var(--muted); }
+#s-table td.num, #s-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+#s-table td.num.z { color: var(--rule); }
+#s-table tbody tr { cursor: pointer; }
+#s-table tbody tr:hover { background: var(--panel); }
+#s-table tbody tr.on { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+#s-table .key { font: 600 12.5px var(--mono); white-space: nowrap; }
+#s-table .dots { white-space: nowrap; }
+#s-table .dots .sp { display: inline-block; width: 10px; height: 10px; margin-right: 2px; vertical-align: -1px; }
+#s-card { position: sticky; top: calc(var(--bar) + 16px + env(safe-area-inset-top, 0px)); max-height: calc(100vh - var(--bar) - 32px); overflow: auto; border: 1px solid var(--rule); border-radius: 6px; padding: 14px 16px; background: var(--bg); }
+#s-card h2 { font: 600 20px/1.25 var(--ui); margin: 0 0 6px; }
+#s-card h3 { font: 600 11px/1 var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 20px 0 6px; }
+#s-card h3 .n { font-variant-numeric: tabular-nums; }
+#s-card .parts { list-style: none; margin: 0; padding: 0; }
+#s-card .parts li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; }
+#s-card .parts .key { font: 600 12.5px var(--mono); min-width: 2.6em; }
+#s-card .parts .sbadge { margin-left: auto; flex: none; }
+#s-card ul.l { margin: 0; padding-left: 1.1em; font: 14.5px/1.45 var(--read); }
+#s-card ul.l li { margin: 4px 0; }
+#s-card .src { font: 12px var(--ui); color: var(--muted); margin-left: 4px; }
+#s-card .rows { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+#s-card .rows li { padding: 2px 0; display: flex; gap: 8px; }
+#s-card .rows .kd { flex: none; width: 3.6em; color: var(--muted); font-size: 12px; }
+#s-card .rows .kd.waiting { color: var(--next); font-weight: 600; }
+#s-card .rows a { color: var(--fg); text-decoration: none; }
+#s-card .rows a:hover { color: var(--accent); text-decoration: underline; }
+#s-card .labs { display: flex; flex-wrap: wrap; gap: 2px 8px; font: 12.5px var(--mono); }
+#s-card .why { font-size: 12.5px; }
+#s-card .why td { padding: 1px 8px 1px 0; vertical-align: top; }
+#s-card .why td:first-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+#s-card details > summary { font: 400 12.5px var(--ui); color: var(--accent); padding: 4px 0; }
+
+@media (max-width: 900px) {
+    #s-grid { grid-template-columns: minmax(0, 1fr); }
+    #s-card { position: static; max-height: none; order: -1; }
+    #ncols, #ncols.deep { grid-template-columns: minmax(0, 1fr); }
+    #nlinks { display: none; }
+    #ncentre { position: static; max-height: none; order: -1; margin-bottom: 18px; }
+    .ncol { margin-bottom: 18px; }
+}
+
+@media (max-width: 760px) {
+    #log, #docs { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    .side { position: static; max-height: none; }
+    #docs .side { max-height: 45vh; }
+    #sections { columns: 2; column-gap: 12px; }
+    .entry { grid-template-columns: minmax(0, 1fr); }
+    .gut { text-align: left; }
+    .links, .goto { grid-column: 1; }
+    #theme { margin-left: 0; }
+}
+</style>
+
+<header id="bar">
+    <h1>/*NAME*/ <small>decisions</small></h1>
+    <nav id="tabs" role="tablist">
+        <button id="tab-log" role="tab" data-view="log">Log</button>
+        <button id="tab-steps" role="tab" data-view="steps">Steps</button>
+        <button id="tab-docs" role="tab" data-view="docs">Docs</button>
+        <button id="tab-open" role="tab" data-view="open">Open</button>
+        <button id="tab-around" role="tab" data-view="around">Around</button>
+        <button id="tab-arcs" role="tab" data-view="arcs">Arcs</button>
+    </nav>
+    <input id="search" type="search" placeholder="Search: D158, words…  ( / )" autocomplete="off" spellcheck="false">
+    <span id="count"></span>
+    <button id="theme" title="Theme: system, light, dark">Theme: system</button>
+</header>
+
+<main>
+    <section id="log" class="wrap">
+        <aside class="side">
+            <h2>Who decided</h2>
+            <div class="chips" id="attrs"></div>
+            <h2>Order</h2>
+            <div class="chips" id="order">
+                <button class="chip" id="order-file" aria-pressed="true">As filed</button>
+                <button class="chip" id="order-num" aria-pressed="false">By number</button>
+            </div>
+            <h2>Sections</h2>
+            <ul id="sections"></ul>
+        </aside>
+        <div id="entries"></div>
+    </section>
+
+    <section id="docs" class="wrap" hidden>
+        <aside class="side">
+            <h2>Documents</h2>
+            <div class="chips" id="doclist"></div>
+            <div id="dstatus-box"><h2>Status</h2><div class="chips" id="dstatus"></div></div>
+            <div id="dfacets"></div>
+            <h2>Contents</h2>
+            <ul id="toc"></ul>
+        </aside>
+        <div id="doc"></div>
+    </section>
+
+    <section id="open" class="wrap" hidden><div id="openbody"></div></section>
+
+    <section id="steps" class="wrap" hidden>
+        <div id="s-head"></div>
+        <div id="s-strip"></div>
+        <div id="s-totals"></div>
+        <div id="s-grid"><div id="s-table"></div><div id="s-card"></div></div>
+    </section>
+
+    <section id="around" class="view wrap" hidden>
+        <div class="controls">
+            <label>Around D<input id="n-centre" type="text" inputmode="numeric" value=""></label>
+            <label>steps <select id="n-depth"><option selected>1</option><option>2</option></select></label>
+            <label id="n-docs-l"><input id="n-docs" type="checkbox" checked> documents</label>
+            <span id="n-stats" class="legend"></span>
+        </div>
+        <div id="nstage"><div id="ncols"></div></div>
+        <div class="hint">What the entry cites is on its left, what cites it on its right. Click a card to stand on that entry; its number, in the middle, goes to the log. Hover a card for its own links among those shown.</div>
+    </section>
+
+    <section id="arcs" class="view wrap" hidden>
+        <div class="controls">
+            <label>Axis <select id="a-axis">
+                <option value="number">by number (time)</option>
+                <option value="file">as filed (sections)</option>
+            </select></label>
+            <label>Colour by <select id="a-colour">
+                <option value="section">citing entry's section</option>
+                <option value="distance">distance</option>
+                <option value="attr">who decided the citing entry</option>
+            </select></label>
+            <label><input id="a-retire" type="checkbox" checked> retirements</label>
+            <span class="zoom">Lens <button id="a-out" title="Zoom out ( - )">−</button><output id="a-zoom">×1</output><button id="a-in" title="Zoom in ( + )">+</button><button id="a-reset" title="No lens ( 0 )">Reset</button></span>
+            <span id="a-pin" class="legend" hidden></span>
+        </div>
+        <div id="astage" class="stage"><div class="tip" id="atip" hidden></div></div>
+        <div class="legend" id="a-legend" style="margin-top:8px"></div>
+        <div class="hint">Above the line, an entry citing an earlier one; below, one pointing forward to a later one. Scroll to zoom where the pointer is: the lens stretches the axis there and squeezes the rest, so the whole log stays in view. Drag to slide it. Click an entry to hold its arcs and read it below; arrow keys step to the next.</div>
+        <div id="a-read"></div>
+    </section>
+</main>
+
+<script id="data" type="application/json">/*DATA*/</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById('data').textContent);
+const BASE = /*BASE*/;
+const E = new Map(D.entries.map(e => [e.n, e]));
+const byNum = [...D.entries].sort((a, b) => a.n - b.n);
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const hue = i => (i * 137.508 + 200) % 360;
+const secColour = i => `hsl(${hue(i).toFixed(1)} var(--sec-s) var(--sec-l))`;
+const ATTR = { user: 'User', default: 'Default', other: 'Other', none: 'None' };
+const attrColour = c => `var(--${c === 'none' ? 'other' : c})`;
+const plain = s => s.replace(/`([^`]*)`/g, '$1').replace(/\*\*?/g, '');
+const adj = new Map(D.entries.map(e => [e.n, new Set([...e.mentions, ...e.mentioned_by])]));
+const retirePairs = [];   // [retirer, retired]
+for (const e of D.entries) for (const r of e.retires) retirePairs.push([e.n, r.n]);
+const isRetire = new Set(retirePairs.map(([a, b]) => a < b ? a + '-' + b : b + '-' + a));
+const DOCS = D.docs || [];
+const SEC = new Map();      // a section's id: {d, s}
+for (const d of DOCS) for (const s of d.sections) SEC.set(s.id, { d, s });
+const docByName = new Map(DOCS.map(d => [d.name, d]));
+const docLabel = d => d.name.replace(/\.md$/i, '');
+const secTitle = (d, s) => s.level === 1 ? d.title : plain(s.title);
+const secLabel = id => { const { d, s } = SEC.get(id); return docLabel(d) + ' › ' + secTitle(d, s); };
+const sref = id => `<a href="#${id}" title="${esc(secLabel(id))}">${esc(clip(secLabel(id), 64))}</a>`;
+const ST = { proposed: 'Proposed', idea: 'Idea', agreed: 'Agreed', begun: 'Begun', stopped: 'Stopped', parked: 'Parked', done: 'Done', retired: 'Retired' };
+const OPEN = ['proposed', 'idea', 'agreed', 'begun'];
+const badge = st => st ? `<span class="st st-${st.class}" title="${esc(st.text)}">${ST[st.class]}</span>` : '';
+let driftCtx = null;        // while a section renders: its drift, by number
+const LAB = D.labels || {};  // T12 and the like: the section whose table has its row, and the row's next cell
+let apart = false;          // while a document from elsewhere renders: its D12 isn't this log's
+let labCtx = null;          // while a section renders: its id, so the rows it defines can be gone to
+let store = {};
+try { store = JSON.parse(localStorage.getItem('decisions') || '{}'); } catch (_) {}
+const save = () => { try { localStorage.setItem('decisions', JSON.stringify(store)); } catch (_) {} };
+
+/* ---- Markdown, as much of it as the log uses ---- */
+function inline(s) {
+    // A link first, since its text can hold a code span: [`DESIGN.md`](DESIGN.md).
+    const lm = [...s.matchAll(/\[((?:`[^`]*`|[^\]`])+)\]\(([^)\s]+)\)/g)].find(m => s.slice(0, m.index).split('`').length % 2);
+    if (lm) {
+        const u = lm[2], here = docByName.get(u.split('#')[0].split('/').pop());
+        const url = here ? '#' + here.key : /^[a-z]+:/i.test(u) ? u : BASE ? BASE + u : null;
+        const t = inline(lm[1]), out = here ? '' : ' target="_blank" rel="noopener"';
+        return inline(s.slice(0, lm.index)) + (url ? `<a href="${esc(url)}"${out}>${t}</a>` : `<span title="${esc(u)}">${t}</span>`) + inline(s.slice(lm.index + lm[0].length));
+    }
+    const out = [];
+    const re = /(`+)([\s\S]*?)\1/g;
+    let last = 0, m;
+    while ((m = re.exec(s))) {
+        out.push(text(s.slice(last, m.index)));
+        out.push('<code>' + esc(m[2].replace(/^ (.*) $/s, '$1')) + '</code>');
+        last = re.lastIndex;
+    }
+    out.push(text(s.slice(last)));
+    return out.join('');
+}
+// PLAN.md's "Floats without boxes", as the extractor resolved it.
+const QUOTED = /\b([\w-]+\.md)((?:'s)?,? )(&quot;|\u201c)([^&\u201c\u201d]{3,80}?)(&quot;|\u201d)/g;
+function text(s) {
+    const keep = [], hold = h => (keep.push(h), `\u0001${keep.length - 1}\u0001`);
+    s = esc(s).replace(QUOTED, (w, name, mid, o, q) => {
+        const id = D.doc_refs?.[name]?.[q.replace(/\s+/g, ' ').trim()];
+        return id && SEC.has(id) ? hold(`<a href="#${id}">${w}</a>`) : w;
+    });
+    if (apart) return emph(s, keep);
+    s = s.replace(/\bD(\d+)\b/g, (w, n) => E.has(+n) ? hold(dref(+n)) : w);
+    s = s.replace(/\b[A-CE-Z]\d+\b/g, w => LAB[w] && SEC.has(LAB[w].id) ? hold(`<a class="d lab" href="#${w}" title="${esc(clip(plain(LAB[w].text), 200))}">${w}</a>`) : w);
+    return emph(s, keep);
+}
+function emph(s, keep) {
+    s = s.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^\w*])\*(?=[^\s*])([^*]*?[^\s*])\*(?![\w*])/g, '$1<em>$2</em>');
+    return s.replace(/\u0001(\d+)\u0001/g, (w, i) => keep[+i]);
+}
+const dref = n => {
+    const x = driftCtx && driftCtx.get(n);
+    const t = x ? `D${n} was retired or changed by ${x.by.map(b => 'D' + b).join(', ')}. ${plain(E.get(n).title)}` : plain(E.get(n).title);
+    return `<a class="d${x ? ' drift' : ''}" href="#D${n}" title="${esc(t)}">D${n}</a>`;
+};
+
+const LIST = /^( *)([-*+]|\d+[.)]) +/;
+const TABLE = /^\s*\|/;
+function cells(row) {
+    // Split at the pipes outside code spans: `a | 0` is one cell.
+    const out = [];
+    let cur = '', code = false;
+    // A pipe with a backslash before it is a pipe in the cell, in code too,
+    // as GitHub has it: `a \|\| b`.
+    const s = row.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
+    for (let i = 0; i < s.length; i++) {
+        const c = s[i];
+        if (c === '\\' && s[i + 1] === '|') { cur += '|'; i++; continue; }
+        if (c === '`') code = !code;
+        if (c === '|' && !code) { out.push(cur.trim()); cur = ''; } else cur += c;
+    }
+    out.push(cur.trim());
+    return out;
+}
+function blocks(lines) {
+    let html = '', i = 0;
+    const indent = l => l.match(/^ */)[0].length;
+    while (i < lines.length) {
+        const l = lines[i];
+        if (!l.trim() || /^\s*<!--.*-->\s*$/.test(l)) { i++; continue; }
+        if (/^ *```/.test(l)) {
+            const body = [], tag = l.trim().slice(3).trim();
+            for (i++; i < lines.length && !/^ *```/.test(lines[i]); i++) body.push(lines[i]);
+            i++;
+            html += codeBlock(tag, body.join('\n'));
+            continue;
+        }
+        if (indent(l) >= 4 && !LIST.test(l)) {
+            const body = [];
+            while (i < lines.length && (indent(lines[i]) >= 4 || !lines[i].trim())) body.push(lines[i++].slice(4));
+            while (body.length && !body.at(-1).trim()) body.pop();
+            html += codeBlock('', body.join('\n'));
+            continue;
+        }
+        if (TABLE.test(l) && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1])) {
+            const head = cells(l), rows = [];
+            for (i += 2; i < lines.length && TABLE.test(lines[i]); i++) rows.push(cells(lines[i]));
+            html += '<div class="tbl"><table><thead><tr>' + head.map(c => `<th>${inline(c)}</th>`).join('') + '</tr></thead><tbody>'
+                + rows.map(r => `<tr${LAB[r[0]] && LAB[r[0]].id === labCtx ? ` id="${r[0]}"` : ''}>` + r.map(c => `<td>${inline(c)}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>';
+            continue;
+        }
+        const lm = l.match(LIST);
+        if (lm) {
+            const k = lm[1].length, ordered = /\d/.test(lm[2]);
+            const items = [];
+            while (i < lines.length) {
+                const x = lines[i], xm = x.match(LIST);
+                if (xm && xm[1].length === k && /\d/.test(xm[2]) === ordered) {
+                    items.push({ start: parseInt(xm[2]), w: xm[0].length, lines: [x.slice(xm[0].length)] });
+                    i++;
+                } else if (!x.trim()) {
+                    let j = i; while (j < lines.length && !lines[j].trim()) j++;
+                    if (j < lines.length && indent(lines[j]) > k) { items[items.length - 1].lines.push(''); i++; }
+                    else if (j < lines.length && (lines[j].match(LIST) || [])[1]?.length === k) i = j;
+                    else break;
+                } else if (indent(x) > k || !xm) {
+                    if (!xm && indent(x) <= k && items[items.length - 1].lines.at(-1) === '') break;
+                    const it = items[items.length - 1];
+                    it.lines.push(x.slice(Math.min(indent(x), it.w + k)));
+                    i++;
+                } else break;
+            }
+            const tag = ordered ? 'ol' : 'ul';
+            const start = ordered && items[0].start !== 1 ? ` start="${items[0].start}"` : '';
+            html += `<${tag}${start}>` + items.map(it => {
+                const inner = blocks(it.lines);
+                const one = inner.match(/^<p>([\s\S]*)<\/p>$/);
+                return '<li>' + (one && !one[1].includes('<p>') ? one[1] : inner) + '</li>';
+            }).join('') + `</${tag}>`;
+            continue;
+        }
+        const para = [];
+        while (i < lines.length && lines[i].trim() && !/^ *```/.test(lines[i])) {
+            const pm = lines[i].match(LIST);
+            if (para.length && pm && (!/\d/.test(pm[2]) || /^1[.)]$/.test(pm[2]))) break;
+            if (para.length && TABLE.test(lines[i])) break;
+            para.push(lines[i].trim()); i++;
+        }
+        html += '<p>' + inline(para.join('\n')) + '</p>';
+    }
+    return html;
+}
+const md = s => blocks(s.split('\n'));
+
+/* ---- slight's code, coloured with the words of its Sublime syntax ---- */
+const SYN = /*SYNTAX*/;
+// A block is slight's if it's marked so, or, unmarked, starts with ( or ;.
+const isSlight = (tag, code) => SYN && (/^(lisp|slight|sli)$/i.test(tag) || !tag && /^\s*[(;]/.test(code));
+const TOK = /(;[^\n]*)|("(?:\\[\s\S]|[^"\\])*"?)|(#\(|\()|(\))|(')|(:[^\s()'";`,]+)|([^\s()'";`,]+)|(\s+)|([\s\S])/g;
+const NUM = /^-?\d+(?:\.\d+(?:[eE][+-]?\d+)?)?$/;
+function highlight(code) {
+    // want: what the last special form says comes next, a name and then
+    // parameters (defun), or parameters (lambda).
+    let out = '', m, head = false, want = null, want2 = null, depth = 0, pdepth = -1;
+    const span = (c, t) => `<span class="${c}">${esc(t)}</span>`;
+    TOK.lastIndex = 0;
+    while ((m = TOK.exec(code))) {
+        const [t, cm, str, open, close, quote, kw, sym] = m;
+        if (cm) out += span('cm', t);
+        else if (str) out += span('s', t);
+        else if (open) {
+            // A defun's or lambda's parameters are the list after its name.
+            if (want === 'params') { pdepth = depth; want = null; }
+            depth++; head = open === '(' && pdepth < 0; out += esc(t);
+        } else if (close) { depth--; if (depth === pdepth) pdepth = -1; head = false; out += esc(t); }
+        else if (quote) out += span('k', t);
+        else if (kw) out += span('sym', t);
+        else if (sym) {
+            const h = head && SYN.heads[sym];
+            if (pdepth >= 0) out += span('p', t);
+            else if (want === 'name') { out += span('n', t); want = want2; }
+            else if (h) { out += span(h.cls, t); want = h.name ? 'name' : h.params ? 'params' : null; want2 = h.name && h.params ? 'params' : null; }
+            else if (NUM.test(sym)) out += span('num', t);
+            else if (SYN.atoms[sym]) out += span(SYN.atoms[sym], t);
+            else if (head) out += span('f', t);
+            else out += esc(t);
+            head = false;
+        } else out += esc(t);
+    }
+    return out;
+}
+const codeBlock = (tag, code) => '<pre><code>' + (isSlight(tag, code) ? highlight(code) : esc(code)) + '</code></pre>';
+
+/* ---- The log ---- */
+const arts = new Map(), heads = [];
+const hay = new Map();
+function renderLog() {
+    const root = $('entries');
+    if (D.preamble) {
+        const p = document.createElement('div');
+        p.id = 'preamble'; p.innerHTML = md(D.preamble);
+        root.append(p);
+    }
+    D.sections.forEach((s, si) => {
+        const h = document.createElement('div');
+        h.style.setProperty('--c', secColour(si));
+        h.innerHTML = `<h2 class="sechead" id="s${si}" style="--c:${secColour(si)}">${inline(s.title || '(no section)')}</h2>` +
+            (s.intro ? `<div class="intro">${md(s.intro)}</div>` : '');
+        h.dataset.sec = si;
+        heads.push(h);
+        for (const n of s.entries) arts.set(n, entry(E.get(n)));
+    });
+    $('sections').innerHTML = D.sections.map((s, si) =>
+        `<li><a href="#s${si}" data-sec="${si}" style="--c:${secColour(si)}"><span>${esc(plain(s.title))}</span><span class="n">${s.entries.length}</span></a></li>`).join('');
+    $('sections').addEventListener('click', ev => {
+        const a = ev.target.closest('a'); if (!a) return;
+        ev.preventDefault();
+        if (order === 'num') setOrder('file');
+        $('s' + a.dataset.sec).scrollIntoView();
+        history.replaceState(null, '', '#log');
+    });
+    const counts = {};
+    for (const e of D.entries) counts[e.attribution.class] = (counts[e.attribution.class] || 0) + 1;
+    $('attrs').innerHTML = Object.keys(ATTR).filter(c => counts[c]).map(c =>
+        `<button class="chip" data-attr="${c}" aria-pressed="true"><span class="dot" style="background:${attrColour(c)}"></span>${ATTR[c]} ${counts[c]}</button>`).join('');
+    $('attrs').addEventListener('click', ev => {
+        const b = ev.target.closest('button'); if (!b) return;
+        b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') === 'true' ? 'false' : 'true');
+        filter();
+    });
+    const nm = document.createElement('div');
+    nm.id = 'nomatch'; nm.hidden = true; nm.textContent = 'Nothing matches.';
+    root.append(nm);
+    setOrder(store.order || 'file');
+}
+function entry(e) {
+    const a = document.createElement('article');
+    a.className = 'entry'; a.id = 'D' + e.n; a.dataset.n = e.n;
+    const s = D.sections[e.section], c = e.attribution.class;
+    const ret = e.retired_by.length ? `<div class="retired"><b>Retired or changed</b> by ${e.retired_by.map(r =>
+        `${dref(r.n)}: <span title="${esc(r.phrase)}">“${inline(clip(r.phrase, 140))}”</span>`).join('; ')}</div>` : '';
+    const row = (k, ns, cls) => ns.length ? `<dt>${k}</dt><dd${cls ? ` class="${cls}"` : ''}>${ns.map(dref).join(' ')}</dd>` : '';
+    a.innerHTML = `<div class="gut"><a href="#D${e.n}">D${e.n}</a></div>
+<div>
+    <h3>${inline(e.title)}</h3>
+    <div class="meta"><span class="mark ${c}">${ATTR[c]}</span>${e.attribution.text ? `<span class="attr">${inline(e.attribution.text)}</span>` : ''}</div>
+    <div class="meta"><span class="seclabel" style="--c:${secColour(e.section)}">${esc(plain(s.title))}</span></div>
+    ${e.group ? `<div class="meta group"><span>One of ${dref(e.group.first)} to ${dref(e.group.last)}: ${inline(e.group.title)}</span></div>${e.group.text ? `<div class="body">${md(e.group.text)}</div>` : ''}` : ''}
+    ${ret}
+    <div class="body">${md(e.body)}</div>
+</div>
+<dl class="links">${row('Cites', e.mentions.filter(m => m < e.n))}${row('Points to', e.mentions.filter(m => m > e.n))}${row('Cited by', e.mentioned_by)}${row('Retires', e.retires.map(r => r.n), 'rt')}${e.cited_in && e.cited_in.length ? `<dt>In the docs</dt><dd class="din">${e.cited_in.map(sref).join('<span aria-hidden="true">·</span>')}</dd>` : ''}${e.tests.length ? `<dt>Tests</dt><dd>${e.tests.join(', ')}</dd>` : ''}</dl>
+<div class="goto"><a href="#around-D${e.n}">Around D${e.n}</a><a href="#arcs-D${e.n}">On the arc map</a></div>`;
+    hay.set(e.n, (e.title + ' ' + e.attribution.text + ' ' + e.body + (e.group ? ' ' + e.group.title + ' ' + e.group.text : '')).toLowerCase());
+    return a;
+}
+const clip = (s, n) => s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + ' …' : s;
+
+let order = 'file';
+function setOrder(o) {
+    order = o; store.order = o; save();
+    $('order-file').setAttribute('aria-pressed', o === 'file');
+    $('order-num').setAttribute('aria-pressed', o === 'num');
+    const root = $('entries'), nm = $('nomatch');
+    if (o === 'file') D.sections.forEach((s, si) => { root.insertBefore(heads[si], nm); for (const n of s.entries) root.insertBefore(arts.get(n), nm); });
+    else { heads.forEach(h => h.remove()); for (const e of byNum) root.insertBefore(arts.get(e.n), nm); }
+    filter();
+}
+$('order').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) setOrder(b.id === 'order-num' ? 'num' : 'file'); });
+
+let matched = null;   // a Set of numbers, or null for no query
+function query() {
+    const q = $('search').value.trim().toLowerCase();
+    if (!q) return null;
+    const toks = q.split(/\s+/);
+    return new Set(D.entries.filter(e => toks.every(t => {
+        let m;
+        if ((m = t.match(/^d(\d+)$/))) return e.n === +m[1];
+        if (/^\d+$/.test(t)) return e.n === +t || new RegExp('\\b' + t + '\\b').test(hay.get(e.n));
+        return hay.get(e.n).includes(t);
+    })).map(e => e.n));
+}
+function filter() {
+    matched = query();
+    const on = new Set([...document.querySelectorAll('#attrs button[aria-pressed="true"]')].map(b => b.dataset.attr));
+    let shown = 0;
+    const per = D.sections.map(() => 0);
+    for (const e of D.entries) {
+        const vis = on.has(e.attribution.class) && (!matched || matched.has(e.n));
+        arts.get(e.n).hidden = !vis;
+        if (vis) { shown++; per[e.section]++; }
+    }
+    heads.forEach((h, si) => h.hidden = !per[si]);
+    document.querySelectorAll('#sections a').forEach(a => a.classList.toggle('empty', !per[a.dataset.sec]));
+    $('nomatch').hidden = shown > 0;
+    $('count').textContent = shown === D.entries.length ? `${shown} entries` : `${shown} of ${D.entries.length}`;
+    if (view === 'around') nDim();
+    if (view === 'arcs') aFocus();
+    if (view === 'docs') dFilter();
+}
+$('search').addEventListener('input', filter);
+$('search').addEventListener('keydown', ev => {
+    if (ev.key === 'Escape') { $('search').value = ''; filter(); }
+    if (ev.key === 'Enter' && view === 'docs') {
+        const first = [...$('doc').children].find(x => !x.hidden);
+        if (first) go(first.id);
+    } else if (ev.key === 'Enter') {
+        const vis = D.entries.filter(e => !arts.get(e.n).hidden);
+        const m = $('search').value.trim().match(/^d?(\d+)$/i);
+        const n = m && E.has(+m[1]) ? +m[1] : vis.length === 1 ? vis[0].n : null;
+        if (n != null) go('D' + n);
+    }
+});
+document.addEventListener('keydown', ev => {
+    if (ev.key === '/' && document.activeElement !== $('search') && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) { ev.preventDefault(); $('search').focus(); $('search').select(); }
+});
+
+/* ---- The documents ---- */
+const dv = { d: DOCS[0] || null, built: new Map(), off: new Set(), hay: new Map(), facets: new Map() };
+function docNode(d) {
+    if (dv.built.has(d.key)) return dv.built.get(d.key);
+    const wrap = document.createElement('div');
+    for (const s of d.sections) {
+        const sec = document.createElement('section');
+        sec.className = 'dsec'; sec.id = s.id; sec.dataset.level = s.level;
+        const up = [];
+        for (let p = s.parent; p != null; p = d.sections[p].parent) if (d.sections[p].level > 1) up.unshift(plain(d.sections[p].title));
+        const head = s.level === 1 ? `<h1 class="dh">${inline(d.title)}</h1>`
+            : `<div class="crumb">${esc(docLabel(d))}${up.map(t => ' › ' + esc(t)).join('')}</div>`
+            + `<h${Math.min(s.level, 6)} class="dh">${inline(s.title)}${badge(s.status)}${s.status ? `<span class="sttext">(${inline(s.status.text)})</span>` : ''}</h${Math.min(s.level, 6)}>`;
+        driftCtx = new Map(s.drift.map(x => [x.n, x])); labCtx = s.id; apart = !!d.apart;
+        sec.innerHTML = head + `<div class="body">${md(s.body)}</div>`;
+        driftCtx = null; labCtx = null; apart = false;
+        dv.hay.set(s.id, (s.title + ' ' + s.body).toLowerCase());
+        wrap.append(sec);
+    }
+    dv.built.set(d.key, wrap);
+    dv.facets.set(d.key, facets(wrap));
+    return wrap;
+}
+// A table's column is a facet when its cells are words from a short list,
+// "idiom", "often", "loops, subs": the rows can then be picked by it. Found
+// by looking, over every table of the document with the same heading, so
+// a document needs to say nothing.
+function facets(wrap) {
+    const groups = new Map();
+    for (const t of wrap.querySelectorAll('table')) {
+        const head = [...t.tHead.rows[0].cells].map(c => c.textContent.trim()), key = head.join('|');
+        if (!groups.has(key)) groups.set(key, { head, rows: [] });
+        groups.get(key).rows.push(...t.tBodies[0].rows);
+    }
+    const out = { cols: [], rows: [], on: new Map() };
+    for (const { head, rows } of groups.values()) {
+        if (rows.length < 8) continue;
+        head.forEach((name, i) => {
+            if (!name) return;
+            const seen = new Map(), vals = [];
+            for (const r of rows) {
+                const c = r.cells[i];
+                if (!c || c.querySelector('a, code') || !c.textContent.trim()) return;
+                const vs = c.textContent.split(',').map(v => v.trim()).filter(Boolean);
+                if (vs.some(v => v.length > 14)) return;
+                vs.forEach(v => seen.set(v, (seen.get(v) || 0) + 1));
+                vals.push(vs);
+            }
+            if (seen.size < 2 || seen.size > 12 || seen.size * 2 > rows.length) return;
+            // One facet for a name, whichever tables have the column.
+            const col = out.cols.find(c => c.name === name) || (out.cols.push({ name, values: [], n: 0 }), out.cols.at(-1));
+            for (const v of seen.keys()) if (!col.values.includes(v)) col.values.push(v);
+            col.n += rows.length;
+            rows.forEach((r, k) => {
+                let x = out.rows.find(y => y.tr === r);
+                if (!x) out.rows.push(x = { tr: r, vals: {} });
+                x.vals[name] = vals[k];
+            });
+        });
+    }
+    out.cols = out.cols.filter(c => c.n >= 20 && c.values.length <= 12);
+    return out;
+}
+function fShow() {
+    const f = dv.facets.get(dv.d.key);
+    // A value's count is of the rows the other columns' choices leave.
+    const left = (x, but) => f.cols.every(c => c.name === but || !f.on.get(c.name)?.size || (x.vals[c.name] || []).some(v => f.on.get(c.name).has(v)));
+    $('dfacets').innerHTML = f.cols.map(c => `<h2>${esc(c.name)}</h2><div class="chips">` + c.values.map(v => {
+        const n = f.rows.filter(x => (x.vals[c.name] || []).includes(v) && left(x, c.name)).length;
+        return `<button class="chip${n ? '' : ' none'}" data-col="${esc(c.name)}" data-v="${esc(v)}" aria-pressed="${!!f.on.get(c.name)?.has(v)}">${esc(v)}<span class="n">${n}</span></button>`;
+    }).join('') + '</div>').join('')
+        + ([...f.on.values()].some(s => s.size) ? '<div class="clear"><button class="chip" data-clear="1">Show every row</button></div>' : '');
+}
+$('dfacets').addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const f = dv.facets.get(dv.d.key);
+    if (b.dataset.clear) f.on.clear();
+    else {
+        const s = f.on.get(b.dataset.col) || new Set();
+        if (s.has(b.dataset.v)) s.delete(b.dataset.v); else s.add(b.dataset.v);
+        f.on.set(b.dataset.col, s);
+    }
+    dFilter();
+});
+function dShow(d) {
+    if (!d) return;
+    const fresh = dv.d !== d || !$('doc').firstChild;
+    dv.d = d;
+    if (fresh) {
+        $('doc').replaceChildren(docNode(d));
+        $('doclist').innerHTML = DOCS.map(x => `<button class="chip" data-key="${x.key}" aria-pressed="${x === d}">${esc(docLabel(x))}</button>`).join('');
+        const classes = Object.keys(ST).filter(c => d.sections.some(s => s.status && s.status.class === c));
+        $('dstatus-box').hidden = !classes.length;
+        $('dstatus').innerHTML = classes.length ? `<button class="chip" data-st="open">Open only</button>` + classes.map(c =>
+            `<button class="chip" data-st="${c}" aria-pressed="${!dv.off.has(c)}"><span class="dot st-${c}" style="margin-right:5px"></span>${ST[c]} ${d.sections.filter(s => s.status && s.status.class === c).length}</button>`).join('') : '';
+        $('toc').innerHTML = d.sections.filter(s => s.level > 1).map(s => {
+            const dr = s.drift.length ? `<span class="dr" title="cites ${s.drift.length} retired or changed">${s.drift.length}</span>` : '';
+            return `<li data-level="${s.level}" data-id="${s.id}"><a href="#${s.id}" title="${esc(plain(s.title))}">${s.status ? `<span class="dot st-${s.status.class}" title="${ST[s.status.class]}"></span>` : ''}<span class="t">${esc(plain(s.title))}</span>${dr}</a></li>`;
+        }).join('');
+    }
+    dFilter();
+}
+function dFilter() {
+    const d = dv.d;
+    if (!d) return;
+    const q = $('search').value.trim().toLowerCase(), toks = q ? q.split(/\s+/) : null;
+    let shown = 0;
+    for (const s of d.sections) {
+        const hay = dv.hay.get(s.id);
+        const hit = !toks || toks.every(t => {
+            let m;
+            if ((m = t.match(/^d(\d+)$/))) return s.mentions.includes(+m[1]);
+            if (/^\d+$/.test(t)) return new RegExp('\\b' + t + '\\b').test(hay);
+            return hay.includes(t);
+        });
+        // Filtering by status shows only sections that have one that's on.
+        const vis = hit && (dv.off.size ? !!s.status && !dv.off.has(s.status.class) : true);
+        $(s.id).hidden = !vis;
+        const li = document.querySelector(`#toc li[data-id="${s.id}"]`);
+        if (li) li.classList.toggle('off', !vis);
+        if (vis) shown++;
+    }
+    // The rows picked by a table's columns: a row is shown when, in each
+    // column with a choice made, it has one of the values chosen. A table
+    // with none left goes.
+    const f = dv.facets.get(d.key), picking = f && [...f.on.values()].some(s => s.size);
+    let rows = 0;
+    if (f && f.rows.length) {
+        const secs = new Map();
+        for (const x of f.rows) {
+            const on = f.cols.every(c => !f.on.get(c.name)?.size || (x.vals[c.name] || []).some(v => f.on.get(c.name).has(v)));
+            x.tr.hidden = !on;
+            const sec = x.tr.closest('.dsec');
+            secs.set(sec, (secs.get(sec) || 0) + (on ? 1 : 0));
+            if (on && !sec.hidden) rows++;
+        }
+        for (const t of $('doc').querySelectorAll('.tbl')) t.hidden = picking && [...t.querySelectorAll('tbody tr')].every(r => r.hidden);
+        // While rows are picked, only the sections that have some of them: the
+        // prose between would hide what was asked for.
+        if (picking) for (const s of d.sections) {
+            const sec = $(s.id);
+            if (!sec.hidden && !secs.get(sec)) { sec.hidden = true; shown--; document.querySelector(`#toc li[data-id="${s.id}"]`)?.classList.add('off'); }
+        }
+        fShow();
+    } else $('dfacets').innerHTML = '';
+    $('doc').classList.toggle('q', !!toks || dv.off.size > 0);
+    $('count').textContent = (shown === d.sections.length ? `${shown} sections` : `${shown} of ${d.sections.length} sections`)
+        + (picking ? ` · ${rows} of ${f.rows.length} rows` : '');
+}
+$('doclist').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) go(b.dataset.key); });
+$('dstatus').addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const all = [...$('dstatus').querySelectorAll('[data-st]:not([data-st="open"])')];
+    if (b.dataset.st === 'open') dv.off = new Set(all.map(x => x.dataset.st).filter(c => !OPEN.includes(c)));
+    else if (dv.off.has(b.dataset.st)) dv.off.delete(b.dataset.st); else dv.off.add(b.dataset.st);
+    all.forEach(x => x.setAttribute('aria-pressed', !dv.off.has(x.dataset.st)));
+    dFilter();
+});
+function dGo(id) {
+    const { d } = SEC.get(id);
+    show('docs', d);
+    const sec = $(id);
+    if (sec.hidden) { $('search').value = ''; dv.off.clear(); dv.facets.get(d.key)?.on.clear(); dShow(d); filter(); }
+    sec.scrollIntoView();
+    sec.classList.remove('flash'); void sec.offsetWidth; sec.classList.add('flash');
+}
+
+/* ---- What's open: the plan's open sections, and citations of retired decisions ---- */
+let openDone = false;
+function openShow() {
+    if (openDone) return;
+    openDone = true;
+    const all = DOCS.flatMap(d => d.sections.map(s => ({ d, s })));
+    const row = ({ d, s }) => `<li><a href="#${s.id}">${inline(s.level === 1 ? d.title : s.title)}</a>${badge(s.status)}<span class="where">${esc(docLabel(d))}</span>`
+        + (s.status ? `<span class="sttext">(${inline(s.status.text)})</span>` : '')
+        + (s.mentions.length ? `<div class="cites">${s.mentions.slice(0, 16).map(dref).join(' ')}${s.mentions.length > 16 ? ` <span class="note">and ${s.mentions.length - 16} more</span>` : ''}</div>` : '') + '</li>';
+    let h = '<h2>Open</h2><p class="note">Sections whose heading says they are proposed, an idea, agreed but not built, or begun; and sections that mark something <b>(open)</b>.</p>';
+    let any = false;
+    for (const c of OPEN) {
+        const xs = all.filter(x => x.s.status && x.s.status.class === c);
+        if (xs.length) { any = true; h += `<h3>${ST[c]} <span class="n">${xs.length}</span></h3><ul class="olist">${xs.map(row).join('')}</ul>`; }
+    }
+    // A mark, not the rule that names it: "anything marked (open)", "an (open) item".
+    const mark = b => /(?<!marked |each |an |every )\(open\)(?! items?\b)/i.test(b.replace(/\*\*\(open\)\*\*/g, '(open)').replace(/\s+/g, ' '));
+    const marked = all.filter(x => (mark(x.s.body) || /^open questions?$/i.test(plain(x.s.title).trim()) && x.s.body.trim()) && !(x.s.status && OPEN.includes(x.s.status.class)));
+    if (marked.length) { any = true; h += `<h3>Marked (open), and open questions <span class="n">${marked.length}</span></h3><ul class="olist">${marked.map(row).join('')}</ul>`; }
+    if (!any) h += '<p class="note">Nothing is open.</p>';
+    const shut = all.filter(x => x.s.status && ['stopped', 'parked', 'retired'].includes(x.s.status.class));
+    if (shut.length) h += `<details><summary>Stopped, parked or retired <span class="n">${shut.length}</span></summary><ul class="olist">${shut.map(row).join('')}</ul></details>`;
+    h += '<h2>Citing a retired decision</h2><p class="note">Sentences that cite a decision a later one retired or changed, and don\'t say so. Read from the log\'s own words, best effort: many retirements are in part, so some of these are right as they stand. In the documents, such a citation has a wavy underline.</p>';
+    let drifts = 0;
+    for (const d of DOCS) {
+        const xs = d.sections.filter(s => s.drift.length);
+        if (!xs.length) continue;
+        // A plan is a document most of whose headings say where they stand.
+        const n = xs.reduce((a, s) => a + s.drift.length, 0), plan = d.sections.filter(s => s.status).length * 3 >= d.sections.length;
+        drifts += n;
+        h += `<details${plan ? '' : ' open'}><summary>${esc(d.name)} <span class="n">${n}</span>${plan ? ' <span class="note">a plan, whose history cites what was later retired</span>' : ''}</summary><ul class="dlist">`
+            + xs.flatMap(s => s.drift.map(x => `<li><a href="#${s.id}">${esc(secTitle(d, s))}</a>: ${dref(x.n)}, retired or changed by ${x.by.map(dref).join(', ')}<blockquote>${inline(x.sentence)}</blockquote></li>`)).join('')
+            + '</ul></details>';
+    }
+    if (!drifts) h += '<p class="note">None found.</p>';
+    $('openbody').innerHTML = h;
+}
+
+/* ---- Where each step stands: the project's table, and what the documents say of each step ---- */
+const SS = D.steps || null;
+const STATE = { built: 'Built', begun: 'Begun', proposed: 'Proposed', next: 'Next', outlined: 'Outlined' };
+const sCol = st => `var(--${st})`;
+const SG = new Map((SS ? SS.groups : []).map(g => [g.n, g]));
+const SP = new Map((SS ? SS.parts : []).map(p => [p.key, p]));
+const sb = { n: null, built: false };
+const sbadge = st => `<span class="sbadge" style="--c:${sCol(st)}">${STATE[st]}</span>`;
+const spart = (p, big) => `<span class="sp ${p.state}" style="--c:${sCol(p.state)}" title="${esc(p.key + ' · ' + STATE[p.state] + ' · ' + plain(p.what))}">${big ? esc(p.key.replace(/^\d+/, '')) : ''}</span>`;
+// A step's name: its one part's, or its heading's in the table's document.
+// "17. Classes" over 17a to 17c; with no heading for the whole step (11a
+// and 11b each have their own), the parts' names.
+function sName(g) {
+    if (g.parts.length === 1) return SP.get(g.parts[0]).what;
+    const whole = new RegExp(`^(?:\\d+[a-z]?, )*${g.n}(?:, \\d+[a-z]?)*\\.\\s+`);
+    const head = g.heads.map(id => SEC.get(id)).find(x => x && whole.test(x.s.title));
+    return head ? head.s.title.replace(whole, '') : g.parts.map(k => SP.get(k).what).join('; ');
+}
+const sRows = (g, doc) => g.rows.filter(r => r.doc === doc);
+const sDocs = () => [...new Set(SS.groups.flatMap(g => g.rows.map(r => r.doc)))];
+const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
+function sBuild() {
+    if (sb.built) return;
+    sb.built = true;
+    const src = SS.source ? sref(SS.source) : 'the steps’ headings';
+    $('s-head').innerHTML = `<h2>Where the steps stand</h2><p class="note">Each step’s parts and their states are ${src}; that is the project’s word. Everything else here is read from the documents’ prose and tables, best effort: a step’s decisions are those its headings cite and those in the log’s section about it; its rows are those whose Step cell names it; a hand-off is a sentence that names a step not yet built and looks forward.</p>`;
+    $('s-strip').innerHTML = SS.groups.map(g => `<a class="sg" href="#step-${g.n}" data-n="${g.n}" title="${esc(g.n + '. ' + plain(sName(g)) + ' · ' + STATE[g.state])}"><span class="ps">${g.parts.map(k => spart(SP.get(k), g.parts.length > 1)).join('')}</span><span class="n">${g.n}</span></a>`).join('');
+    const tp = SS.totals.parts, nparts = sum(tp);
+    let h = `<div class="slegend" style="grid-column:1/-1">` + SS.states.map(st => `<span><i class="${st}" style="--c:${sCol(st)}"></i>${STATE[st]} ${tp[st] || 0}</span>`).join('') + '</div>';
+    const two = xs => '<div class="rows">' + xs.filter(Boolean).map(([k, v, t]) => `<span${t ? ` title="${esc(t)}"` : ''}>${k}</span><span>${v}</span>`).join('') + '</div>';
+    h += `<div class="tot"><h3>Parts of steps</h3><div class="big">${tp.built || 0} <span class="note">of ${nparts} built</span></div>`
+        + two([...SS.states.filter(st => st !== 'built' && tp[st]).map(st => [STATE[st], tp[st]]), ['Steps all built', `${SS.groups.filter(g => g.state === 'built').length} of ${SS.groups.length}`]]) + '</div>';
+    for (const doc of Object.keys(SS.totals.rows)) {
+        const t = SS.totals.rows[doc], kinds = o => Object.entries(o).filter(([k]) => k).map(([k, v]) => `${v} ${esc(k)}`).join(' · ') || sum(o);
+        h += `<div class="tot"><h3>${esc(doc)} rows, by step</h3><div class="big">${sum(t.built)} <span class="note">of steps built</span></div>`
+            + two([['built', kinds(t.built)], sum(t.waiting) && ['to come', kinds(t.waiting)],
+                sum(t.unclear) && ['part unclear', kinds(t.unclear), 'The row names a step whose parts differ, and not which part'],
+                sum(t.no_step) && ['no step', kinds(t.no_step)]]) + '</div>';
+    }
+    if (SS.census) {
+        const c = SS.census.counts, r = Object.entries(SS.census.refused), max = Math.max(...r.map(x => x[1]));
+        h += `<div class="tot"><h3>The census</h3><div class="note">${Object.entries(c).map(([k, v]) => `${k} ${v}`).join(' · ')}</div>`
+            + `<div class="note" style="margin:8px 0 4px">Refused, by what it waits for</div><div class="bars">` + r.map(([k, v]) => {
+                const m = k.match(/^later (\d+)$/), lab = m && SG.has(+m[1]) ? `<a class="k" href="#step-${m[1]}">step ${m[1]}</a>` : `<span class="k">${esc(k)}</span>`;
+                return `${lab}<span class="bar" style="width:${(100 * v / max).toFixed(1)}%"></span><span class="v">${v}</span>`;
+            }).join('') + '</div></div>';
+    }
+    $('s-totals').innerHTML = h;
+    const docs = sDocs();
+    const num = v => `<td class="num${v ? '' : ' z'}">${v}</td>`;
+    $('s-table').innerHTML = `<table><thead><tr><th>Step</th><th>What</th><th></th><th class="num" title="Decisions">Dec.</th>`
+        + docs.map(d => `<th class="num" title="${esc(d)} rows that name this step">${esc(docLabel(docByName.get(d) || { name: d }))}</th>`).join('')
+        + `<th class="num" title="Sentences that hand this step something">Hand-offs</th>${SS.census ? '<th class="num" title="Census probes refused until this step">Census</th>' : ''}</tr></thead><tbody>`
+        + SS.groups.map(g => `<tr data-n="${g.n}"><td class="key">${g.n}</td><td>${inline(sName(g))}</td><td class="dots">${g.parts.map(k => spart(SP.get(k))).join('')}</td>`
+            + num(g.decisions.length) + docs.map(d => num(sRows(g, d).length)).join('') + num(g.debts.length) + (SS.census ? num(g.census ? g.census.n : 0) : '') + '</tr>').join('')
+        + '</tbody></table>';
+    $('s-table').addEventListener('click', ev => { const tr = ev.target.closest('tr[data-n]'); if (tr && !ev.target.closest('a')) go('step-' + tr.dataset.n); });
+}
+function sCard(g) {
+    const parts = g.parts.map(k => SP.get(k));
+    let h = `<h2>${g.n}. ${inline(sName(g))}${sbadge(g.state)}</h2>`;
+    if (parts.length > 1 || parts[0].key !== String(g.n)) h += '<ul class="parts">' + parts.map(p => `<li><span class="key">${esc(p.key)}</span><span>${inline(p.what)}</span>${sbadge(p.state)}</li>`).join('') + '</ul>';
+    if (g.heads.length) h += `<div class="note" style="margin-top:6px">In ${g.heads.map(sref).join(' · ')}</div>`;
+    const more = (xs, k, f) => xs.slice(0, k).map(f).join('') + (xs.length > k ? `<details><summary>${xs.length - k} more</summary>${xs.slice(k).map(f).join('')}</details>` : '');
+    const done = g.state === 'built';
+    const debts = g.debts.length ? `<h3>Handed to it <span class="n">${g.debts.length}</span></h3><ul class="l">`
+        + more(g.debts, 8, x => `<li>${inline(x.sentence)}<span class="src">${/^D\d+$/.test(x.from) ? dref(+x.from.slice(1)) : sref(x.from)}</span></li>`) + '</ul>' : '';
+    const cen = g.census ? `<h3>Census probes waiting for it <span class="n">${g.census.n}</span></h3><table class="why">`
+        + g.census.why.map(([w, n]) => `<tr><td>${n}</td><td>${esc(w)}</td></tr>`).join('') + '</table>' : '';
+    let rows = '';
+    for (const doc of sDocs()) {
+        const rs = sRows(g, doc);
+        if (!rs.length) continue;
+        const labs = rs.every(r => LAB[r.what]);
+        const tag = r => r.built === false ? '<span class="kd waiting" title="its step is still to come">to come</span>' : r.built === null ? '<span class="kd" title="names the step, not which part">step</span>' : '<span class="kd">built</span>';
+        // Rows still to come first.
+        const order = [...rs].sort((a, b) => (a.built === false ? 0 : a.built === null ? 1 : 2) - (b.built === false ? 0 : b.built === null ? 1 : 2));
+        rows += `<h3>${esc(doc)} rows <span class="n">${rs.length}</span></h3>` + (labs
+            ? `<div class="labs">${rs.map(r => `<a class="d lab" href="#${r.what}" title="${esc(clip(plain(LAB[r.what].text), 200))}">${r.what}</a>`).join('')}</div>`
+            : `<ul class="rows">${more(order, 14, r => `<li>${tag(r)}<span class="kd">${esc(r.kind)}</span><a href="#${r.id}">${inline(r.what)}</a></li>`)}</ul>`);
+    }
+    const about = g.about.length ? `<h3>Sections about it <span class="n">${g.about.length}</span></h3><ul class="l">`
+        + g.about.map(a => `<li>${sref(a.id)}${a.labels ? `<span class="src">${a.labels} rows</span>` : ''}</li>`).join('') + '</ul>' : '';
+    const decs = g.decisions.length ? `<h3>Decisions <span class="n">${g.decisions.length}</span></h3><div class="labs">${g.decisions.map(dref).join(' ')}</div>`
+        + (g.log_sections.length ? `<div class="note" style="margin-top:4px">The log’s ${g.log_sections.map(si => `<a href="#s${si}">${inline(D.sections[si].title)}</a>`).join(', ')}</div>` : '') : '';
+    h += done ? decs + rows + about + debts + cen : debts + cen + rows + decs + about;
+    if (!debts && !cen && !rows && !decs && !about) h += '<p class="note">The documents say nothing more of it.</p>';
+    $('s-card').innerHTML = h;
+    $('s-card').scrollTop = 0;
+}
+function sShow() {
+    if (!SS) return;
+    sBuild();
+    if (sb.n == null || !SG.has(sb.n)) {
+        const first = SS.groups.find(g => g.parts.some(k => SP.get(k).state === 'next')) || SS.groups.find(g => g.state !== 'built') || SS.groups[0];
+        sb.n = first.n;
+    }
+    document.querySelectorAll('#s-strip .sg').forEach(a => a.classList.toggle('on', +a.dataset.n === sb.n));
+    document.querySelectorAll('#s-table tr[data-n]').forEach(tr => tr.classList.toggle('on', +tr.dataset.n === sb.n));
+    sCard(SG.get(sb.n));
+    const tp = SS.totals.parts;
+    $('count').textContent = `${SS.groups.length} steps · ${tp.built || 0} of ${sum(tp)} parts built`;
+}
+
+/* ---- Views and the hash ---- */
+let view = 'log';
+let logY = 0;
+const VIEWS = ['log', 'steps', 'docs', 'open', 'around', 'arcs'];
+function show(v, d) {
+    if (view === 'log' && v !== 'log') logY = window.scrollY;
+    const back = view !== 'log' && v === 'log', same = view === v && (!d || d === dv.d);
+    view = v;
+    for (const x of VIEWS) { $(x).hidden = x !== v; $('tab-' + x).setAttribute('aria-selected', x === v); }
+    if (v !== 'log' && !same) window.scrollTo(0, 0);
+    else if (back) window.scrollTo(0, logY);
+    if (v === 'log' || v === 'around' || v === 'arcs') filter();
+    if (v === 'docs') dShow(d || dv.d);
+    if (v === 'open') { openShow(); $('count').textContent = ''; }
+    if (v === 'steps') sShow();
+    if (v === 'around') nShow();
+    if (v === 'arcs') aShow();
+}
+if (!DOCS.length) { $('tab-docs').hidden = true; $('tab-open').hidden = true; }
+if (!SS) $('tab-steps').hidden = true;
+const go = h => { if (location.hash === '#' + h) route(); else location.hash = h; };
+function route() {
+    const h = decodeURIComponent(location.hash.slice(1));
+    let m;
+    if ((m = h.match(/^D(\d+)$/)) && E.has(+m[1])) {
+        show('log');
+        const a = arts.get(+m[1]);
+        if (a.hidden) { $('search').value = ''; document.querySelectorAll('#attrs button').forEach(b => b.setAttribute('aria-pressed', 'true')); filter(); }
+        a.scrollIntoView();
+        a.classList.remove('flash'); void a.offsetWidth; a.classList.add('flash');
+    } else if ((m = h.match(/^(?:around|graph)(?:-D(\d+))?$/))) {
+        // #graph-D12 is what the view was called when it was a graph.
+        const moved = m[1] && E.has(+m[1]) && +m[1] !== nb.centre;
+        if (moved) nb.centre = +m[1];
+        show('around');
+        if (moved) window.scrollTo(0, 0);
+    } else if ((m = h.match(/^arcs(?:-D(\d+))?$/))) {
+        if (m[1] && E.has(+m[1])) { am.pin = +m[1]; am.moved = true; }
+        show('arcs');
+    } else if (LAB[h] && SEC.has(LAB[h].id)) {
+        dGo(LAB[h].id);
+        const row = $(h);
+        if (row) { row.scrollIntoView({ block: 'center' }); row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); }
+    } else if (SEC.has(h)) {
+        if (SEC.get(h).s.level === 1) show('docs', SEC.get(h).d); else dGo(h);
+    } else if (h === 'docs' && DOCS.length) {
+        show('docs');
+    } else if (h === 'open' && DOCS.length) {
+        show('open');
+    } else if ((m = h.match(/^steps?(?:-(\d+))?$/)) && SS) {
+        const moved = m[1] && SG.has(+m[1]) && +m[1] !== sb.n;
+        if (moved) sb.n = +m[1];
+        show('steps');
+    } else if ((m = h.match(/^s(\d+)$/)) && D.sections[+m[1]]) {
+        show('log'); if (order === 'num') setOrder('file'); $(h).scrollIntoView();
+    } else show('log');
+}
+$('tabs').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) go(b.dataset.view); });
+window.addEventListener('hashchange', route);
+
+const THEMES = ['system', 'light', 'dark'];
+function theme(t) {
+    store.theme = t; save();
+    if (t === 'system') document.documentElement.removeAttribute('data-theme');
+    else document.documentElement.setAttribute('data-theme', t);
+    $('theme').textContent = 'Theme: ' + t;
+}
+$('theme').addEventListener('click', () => theme(THEMES[(THEMES.indexOf(store.theme || 'system') + 1) % 3]));
+
+/* ---- SVG helpers ---- */
+const NS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs, parent) {
+    const x = document.createElementNS(NS, tag);
+    for (const k in attrs) x.setAttribute(k, attrs[k]);
+    if (parent) parent.append(x);
+    return x;
+}
+function tip(box, html, x, y) {
+    box.innerHTML = html; box.hidden = false;
+    const W = box.parentElement.clientWidth, w = box.offsetWidth;
+    box.style.left = Math.max(4, Math.min(x + 14, W - w - 4)) + 'px';
+    box.style.top = (y + 16) + 'px';
+}
+const tipHtml = e => `<b>D${e.n}</b> ${inline(e.title)}<div class="s">${ATTR[e.attribution.class]} · ${esc(plain(D.sections[e.section].title))} · cites ${e.mentions.length}, cited by ${e.mentioned_by.length}</div>`;
+
+/* ---- An entry again, outside the log: its links stay in the view it's in ---- */
+function cloneEntry(n, to, links) {
+    const c = arts.get(n).cloneNode(true);
+    c.removeAttribute('id'); c.hidden = false; c.classList.remove('flash');
+    for (const a of c.querySelectorAll('a.d:not(.lab)')) a.setAttribute('href', a.getAttribute('href').replace(/^#D/, '#' + to + '-D'));
+    c.querySelector('.goto').innerHTML = `<a href="#D${n}">Read in the log</a>` + links;
+    return c;
+}
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---- Around an entry: what it cites on its left, what cites it on its right.
+   Cards in columns, so a title can be read and a hub is a long list, not a knot. ---- */
+const nb = { centre: null, depth: 1, docs: true, cards: new Map(), links: [], hot: null, raf: 0, svg: null };
+function nCard(n, mutual) {
+    const e = E.get(n), a = document.createElement('a'), c = e.attribution.class;
+    a.className = 'nc' + (e.retired_by.length ? ' gone' : ''); a.href = '#around-D' + n; a.dataset.k = n;
+    a.style.setProperty('--c', secColour(e.section));
+    a.title = plain(D.sections[e.section].title) + ' · ' + ATTR[c] + (e.retired_by.length ? ' · retired or changed by ' + e.retired_by.map(r => 'D' + r.n).join(', ') : '');
+    a.innerHTML = `<b>D${n}</b><span class="w"><span class="dot" style="background:${attrColour(c)};border-color:${attrColour(c)}"></span>${mutual ? ' <span title="each cites the other">↔</span>' : ''}</span><span class="t">${esc(plain(e.title))}</span>`;
+    nb.cards.set(n, a);
+    return a;
+}
+function nDocCard(id) {
+    const { d, s } = SEC.get(id), a = document.createElement('a');
+    a.className = 'nc doc'; a.href = '#' + id; a.dataset.k = id;
+    a.title = secLabel(id);
+    a.innerHTML = `<b>${esc(docLabel(d))}</b>${badge(s.status)}<span class="t">${esc(secTitle(d, s))}</span>`;
+    nb.cards.set(id, a);
+    return a;
+}
+function nBuild() {
+    const c = nb.centre, e = E.get(c), num = (a, b) => a - b;
+    nb.cards = new Map(); nb.links = []; nb.hot = null;
+    const placed = new Set([c]);
+    const L1 = [...e.mentions], R1 = e.mentioned_by.filter(n => !e.mentions.includes(n));
+    for (const n of [...L1, ...R1]) placed.add(n);
+    let L2 = [], R2 = [];
+    if (nb.depth > 1) {
+        L2 = [...new Set(L1.flatMap(n => E.get(n).mentions))].filter(n => !placed.has(n)).sort(num);
+        for (const n of L2) placed.add(n);
+        R2 = [...new Set(R1.flatMap(n => E.get(n).mentioned_by))].filter(n => !placed.has(n)).sort(num);
+    }
+    const secs = nb.docs ? (e.cited_in || []) : [];
+    const col = (title, ns, extra) => {
+        const d = document.createElement('div');
+        d.className = 'ncol';
+        d.innerHTML = `<h3>${title} <span class="n">${ns.length}</span></h3>` + (ns.length ? '' : '<div class="none">None.</div>');
+        for (const n of ns) d.append(nCard(n, e.mentions.includes(n) && e.mentioned_by.includes(n)));
+        if (extra) extra(d);
+        return d;
+    };
+    const mid = document.createElement('div');
+    mid.className = 'ncol'; mid.id = 'ncentre';
+    mid.append(cloneEntry(c, 'around', `<a href="#arcs-D${c}">On the arc map</a>`));
+    nb.cards.set(c, mid);
+    const cols = [];
+    if (nb.depth > 1) cols.push(col('Cited by those', L2));
+    cols.push(col(`D${c} cites`, L1), mid, col(`Cite D${c}`, R1, d => {
+        if (!secs.length) return;
+        d.insertAdjacentHTML('beforeend', `<h3 class="sub">In the documents <span class="n">${secs.length}</span></h3>`);
+        for (const id of secs) d.append(nDocCard(id));
+    }));
+    if (nb.depth > 1) cols.push(col('Cite those', R2));
+    // A line is from the citing card, on the right, to the cited, on the left.
+    const link = (a, b) => nb.links.push({ a, b, cls: isRetire.has(Math.min(a, b) + '-' + Math.max(a, b)) ? 'rt' : '' });
+    for (const n of L1) link(c, n);
+    for (const n of R1) link(n, c);
+    for (const n of L1) for (const m of L2) if (E.get(n).mentions.includes(m)) link(n, m);
+    for (const n of R2) for (const m of R1) if (E.get(n).mentions.includes(m)) link(n, m);
+    // The document sections all cite the middle and nothing else shown: no lines.
+    $('ncols').className = nb.depth > 1 ? 'deep' : '';
+    $('ncols').replaceChildren(...cols);
+    nb.svg?.remove();
+    nb.svg = el('svg', { id: 'nlinks' });
+    $('nstage').prepend(nb.svg);
+    for (const x of nb.links) x.el = el('path', { class: 'nl ' + x.cls }, nb.svg);
+    $('n-centre').value = c; $('n-depth').value = nb.depth; $('n-docs').checked = nb.docs;
+    $('n-docs-l').hidden = !DOCS.length;
+    $('n-stats').innerHTML = `<span>${dref(c)}&nbsp;${inline(e.title)}</span><span>cites ${e.mentions.length}, cited by ${e.mentioned_by.length}`
+        + (DOCS.length ? ` and ${(e.cited_in || []).length} document sections` : '') + '</span>'
+        + '<span><i class="line" style="color:var(--retire)"></i>retires</span>';
+    nDim(); nLines();
+}
+// Where the lines go depends on where the cards are, so they're drawn again
+// after a scroll (the middle stays put) or a resize.
+function nLines() {
+    if (!nb.svg || view !== 'around') return;
+    const st = $('nstage'), r0 = st.getBoundingClientRect();
+    if (getComputedStyle(nb.svg).display === 'none') return;
+    nb.svg.setAttribute('width', st.clientWidth); nb.svg.setAttribute('height', st.clientHeight);
+    const mid = $('ncentre');
+    for (const x of nb.links) {
+        let p = nb.cards.get(x.b).getBoundingClientRect(), q = nb.cards.get(x.a).getBoundingClientRect();
+        const yOf = (card, r, o) => card === mid ? Math.max(r.top + 16, Math.min(r.bottom - 16, (o.top + o.bottom) / 2)) : (r.top + r.bottom) / 2;
+        let y1 = yOf(nb.cards.get(x.b), p, q), y2 = yOf(nb.cards.get(x.a), q, p);
+        if (p.left > q.left) { [p, q] = [q, p]; [y1, y2] = [y2, y1]; }
+        const x1 = p.right - r0.left, x2 = q.left - r0.left, k = (x2 - x1) / 2;
+        y1 -= r0.top; y2 -= r0.top;
+        x.el.setAttribute('d', `M${x1.toFixed(1)},${y1.toFixed(1)} C${(x1 + k).toFixed(1)},${y1.toFixed(1)} ${(x2 - k).toFixed(1)},${y2.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`);
+    }
+}
+const nLater = () => { if (!nb.raf) nb.raf = requestAnimationFrame(() => { nb.raf = 0; nLines(); }); };
+function nHover(k) {
+    nb.hot = k;
+    const near = k == null ? null : isDoc(k) ? new Set(SEC.get(k).s.mentions) : adj.get(k);
+    for (const [key, card] of nb.cards) {
+        if (key === nb.centre) continue;
+        const on = k == null || key === k || (isDoc(key) ? !isDoc(k) && SEC.get(key).s.mentions.includes(k) : near.has(key));
+        card.classList.toggle('dim', !on);
+        card.classList.toggle('hot', k != null && on && key !== k);
+    }
+    for (const x of nb.links) { x.el.classList.toggle('off', k != null && x.a !== k && x.b !== k); x.el.classList.toggle('on', k != null && (x.a === k || x.b === k)); }
+}
+function nDim() {
+    for (const [key, card] of nb.cards) if (key !== nb.centre) card.classList.toggle('miss', !!matched && !isDoc(key) && !matched.has(key));
+}
+const isDoc = k => typeof k === 'string';
+function nShow() {
+    if (nb.centre == null) nb.centre = [...D.entries].sort((a, b) => b.mentioned_by.length - a.mentioned_by.length || a.n - b.n)[0].n;
+    if (nb.built !== nb.centre + '/' + nb.depth + '/' + nb.docs) { nBuild(); nb.built = nb.centre + '/' + nb.depth + '/' + nb.docs; }
+    else { nDim(); nLines(); }
+}
+{
+    const set = () => {
+        nb.depth = +$('n-depth').value; nb.docs = $('n-docs').checked;
+        const n = parseInt($('n-centre').value.replace(/\D/g, ''));
+        if (E.has(n) && n !== nb.centre) go('around-D' + n); else nShow();
+    };
+    for (const id of ['n-depth', 'n-docs', 'n-centre']) $(id).addEventListener('change', set);
+    const key = ev => { const c = ev.target.closest?.('.nc'); return c ? (/^\d+$/.test(c.dataset.k) ? +c.dataset.k : c.dataset.k) : null; };
+    $('ncols').addEventListener('pointerover', ev => { const k = key(ev); if (k != null && k !== nb.hot) nHover(k); });
+    $('ncols').addEventListener('pointerout', ev => { if (key(ev) != null && !ev.relatedTarget?.closest?.('.nc')) nHover(null); });
+    window.addEventListener('scroll', () => { if (view === 'around') nLater(); }, { passive: true });
+    $('ncols').addEventListener('scroll', nLater, { passive: true, capture: true });
+}
+
+/* ---- The arc map: every entry on one axis, under a lens.
+   The lens is Sarkar and Brown's fisheye: a point at distance x from the
+   focus, as a fraction of the way to the edge, goes to (d+1)x / (dx+1). That
+   is a hyperbola: the axis is stretched d+1 times at the focus and squeezed
+   toward the ends, which stay where they are, so nothing leaves the view. ---- */
+const am = { pin: null, hot: null, axis: 'number', colour: 'section', retire: true, f: .5, d: 0, key: '', raf: 0, anim: 0,
+    list: [], idx: new Map(), x: [], arcs: [], labels: new Map(), svg: null };
+const AM = { M: 34, DOWN: 190 };
+const fish = (u, f, d) => {
+    const s = u >= f ? 1 - f : f;
+    if (!d || s <= 0) return u;
+    const x = Math.abs(u - f) / s, y = (d + 1) * x / (d * x + 1);
+    return u >= f ? f + s * y : f - s * y;
+};
+const unfish = (t, f, d) => {
+    const s = t >= f ? 1 - f : f;
+    if (!d || s <= 0) return t;
+    const y = Math.abs(t - f) / s, x = y / (d + 1 - d * y);
+    return t >= f ? f + s * x : f - s * x;
+};
+// The focus that puts the point u at t on the screen: what a drag and a
+// zoom at the pointer both ask for. fish falls as the focus rises.
+function focusFor(u, t, d) {
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (fish(u, m, d) > t) lo = m; else hi = m; }
+    return (lo + hi) / 2;
+}
+function aBuild() {
+    const list = am.list = am.axis === 'number' ? byNum : [...D.entries].sort((x, y) => x.order - y.order);
+    const N = list.length, M = AM.M;
+    am.idx = new Map(list.map((e, i) => [e.n, i]));
+    const W = am.W = Math.max(320, $('astage').clientWidth - 2), inner = am.inner = W - 2 * M;
+    am.step = inner / Math.max(1, N - 1);
+    am.dmax = Math.max(3, Math.min(120, 150 / am.step - 1));
+    am.dread = Math.max(0, Math.min(am.dmax, 26 / am.step - 1));    // enough for the titles to show
+    am.d = Math.min(am.d, am.dmax);
+    const UP = am.UP = Math.max(120, Math.min(360, inner * .4)), Y = am.Y = UP + 14, H = am.H = Y + 14 + AM.DOWN + 8;
+    $('astage').querySelector('svg')?.remove();
+    const svg = am.svg = el('svg', { height: H, viewBox: `0 0 ${W} ${H}`, tabindex: 0, role: 'img', 'aria-label': 'Arc map of the decisions' });
+    $('astage').prepend(svg);
+    const garcs = el('g', {}, svg), gret = el('g', {}, svg);
+    am.arcs = [];
+    for (const e of list) for (const m of e.mentions) am.arcs.push({ s: e.n, t: m, si: am.idx.get(e.n), ti: am.idx.get(m), fwd: m > e.n });
+    const maxSpan = Math.max(1, ...am.arcs.map(x => Math.abs(x.si - x.ti)));
+    for (const x of am.arcs) {
+        const ret = isRetire.has(x.s < x.t ? x.s + '-' + x.t : x.t + '-' + x.s) && am.retire, se = E.get(x.s);
+        const col = ret ? 'var(--retire)' : am.colour === 'section' ? secColour(se.section)
+            : am.colour === 'attr' ? attrColour(se.attribution.class)
+            : `hsl(${(205 - 190 * Math.sqrt(Math.abs(x.si - x.ti) / maxSpan)).toFixed(0)} 70% var(--sec-l))`;
+        x.el = el('path', { style: `fill:none;stroke:${col};stroke-width:${ret ? 1.6 : 1};opacity:${ret ? .8 : .45}` }, ret ? gret : garcs);
+    }
+    // The axis: a strip of section colours, a dot for each entry, sized by how
+    // often it's cited, once there's room for one, and ticks.
+    el('line', { x1: M, x2: W - M, y1: Y + 7, y2: Y + 7, style: 'stroke:var(--rule)' }, svg);
+    const strip = el('g', {}, svg), dots = el('g', {}, svg), ticks = el('g', {}, svg);
+    am.strip = list.map(e => el('rect', { y: Y + 4, height: 6, style: `fill:${secColour(e.section)}` }, strip));
+    am.dots = list.map(e => el('circle', { cy: Y + 7, style: `fill:${secColour(e.section)};stroke:var(--bg);stroke-width:1` }, dots));
+    am.tick = list.map(e => am.axis === 'number' ? e.n % 10 === 0 : D.sections[e.section].entries[0] === e.n);
+    am.ticks = list.map((e, i) => am.tick[i] ? el('line', { y1: Y + 10, y2: Y + 16, style: 'stroke:var(--muted)' }, ticks) : null);
+    am.glabels = el('g', {}, svg); am.labels = new Map();
+    am.mark = el('rect', { y: 0, height: H, style: 'fill:var(--accent);opacity:.12;pointer-events:none', visibility: 'hidden' }, svg);
+
+    // Pointer: hover an entry, click to hold it, drag to slide the lens, scroll to zoom.
+    const tOf = ev => { const r = svg.getBoundingClientRect(); return Math.min(1, Math.max(0, ((ev.clientX - r.left) * W / r.width - M) / inner)); };
+    const at = t => list[Math.round(unfish(t, am.f, am.d) * (N - 1))].n;
+    let grab = null;
+    svg.addEventListener('pointerdown', ev => {
+        if (ev.button) return;
+        grab = { id: ev.pointerId, x: ev.clientX, moved: 0, u: unfish(tOf(ev), am.f, am.d), n: at(tOf(ev)) };
+        svg.setPointerCapture(ev.pointerId);
+    });
+    svg.addEventListener('pointermove', ev => {
+        if (grab && grab.id === ev.pointerId) {
+            grab.moved = Math.max(grab.moved, Math.abs(ev.clientX - grab.x));
+            if (grab.moved < 4 || !am.d) return;
+            svg.classList.add('panning'); $('atip').hidden = true;
+            cancelAnimationFrame(am.anim);
+            am.f = focusFor(grab.u, tOf(ev), am.d); aLater();
+            return;
+        }
+        const n = at(tOf(ev)), r = $('astage').getBoundingClientRect();
+        tip($('atip'), tipHtml(E.get(n)), ev.clientX - r.left, ev.clientY - r.top);
+        if (n !== am.hot) { am.hot = n; aFocus(); aLater(); }
+    });
+    const up = ev => {
+        if (!grab || grab.id !== ev.pointerId) return;
+        svg.classList.remove('panning');
+        if (grab.moved < 4 && ev.type === 'pointerup') go('arcs-D' + grab.n);
+        grab = null;
+    };
+    svg.addEventListener('pointerup', up);
+    svg.addEventListener('pointercancel', up);
+    svg.addEventListener('pointerleave', () => { if (grab) return; $('atip').hidden = true; am.hot = null; aFocus(); aLater(); });
+    svg.addEventListener('wheel', ev => {
+        ev.preventDefault();
+        cancelAnimationFrame(am.anim);
+        const t = tOf(ev);
+        // A sideways scroll slides the lens; an up-and-down one zooms where the pointer is.
+        if (Math.abs(ev.deltaX) > Math.abs(ev.deltaY)) { if (am.d) am.f = Math.min(1, Math.max(0, am.f + ev.deltaX / inner / (am.d + 1))); }
+        else aZoom(Math.exp(-ev.deltaY * (ev.deltaMode ? 0.05 : 0.0025)), t);
+        aLater();
+    }, { passive: false });
+    svg.addEventListener('keydown', ev => {
+        const i = am.pin != null ? am.idx.get(am.pin) : Math.round(am.f * (N - 1));
+        const stepTo = j => { j = Math.min(N - 1, Math.max(0, j)); if (am.pin != null) go('arcs-D' + list[j].n); else { am.f = j / Math.max(1, N - 1); aLater(); } };
+        if (ev.key === 'ArrowLeft') stepTo(i - 1);
+        else if (ev.key === 'ArrowRight') stepTo(i + 1);
+        else if (ev.key === '+' || ev.key === '=') { aZoom(1.5); aLater(); }
+        else if (ev.key === '-') { aZoom(1 / 1.5); aLater(); }
+        else if (ev.key === '0') aLens(am.f, 0);
+        else if (ev.key === 'Escape') aUnpin();
+        else return;
+        ev.preventDefault();
+    });
+}
+// Zoom by a factor, keeping what is at t on the screen where it is; with no
+// t, about the focus.
+function aZoom(k, t) {
+    const d = Math.min(am.dmax, Math.max(0, (am.d + 1) * k - 1));
+    if (t != null && d) am.f = am.d ? focusFor(unfish(t, am.f, am.d), t, d) : t;
+    am.d = d < 0.02 ? 0 : d;
+}
+function aLens(f, d) {
+    cancelAnimationFrame(am.anim);
+    if (reduced() || view !== 'arcs') { am.f = f; am.d = d; aLater(); return; }
+    const f0 = am.d ? am.f : f, d0 = am.d, t0 = performance.now();
+    const step = now => {
+        const p = Math.min(1, (now - t0) / 280), q = 1 - (1 - p) ** 3;
+        am.f = f0 + (f - f0) * q; am.d = d0 + (d - d0) * q;
+        aDraw();
+        if (p < 1) am.anim = requestAnimationFrame(step);
+    };
+    am.anim = requestAnimationFrame(step);
+}
+const aLater = () => { if (!am.raf) am.raf = requestAnimationFrame(() => { am.raf = 0; aDraw(); }); };
+function aDraw() {
+    if (!am.svg) return;
+    const { list, inner, Y, UP } = am, N = list.length, M = AM.M, R = inner / 2;
+    const x = am.x = list.map((e, i) => M + inner * fish(N > 1 ? i / (N - 1) : .5, am.f, am.d));
+    for (const a of am.arcs) {
+        const x1 = x[a.si], x2 = x[a.ti], rx = Math.abs(x2 - x1) / 2;
+        // A near arc is a half circle; a far one is flattened to fit.
+        const ry = Math.min(rx, (a.fwd ? AM.DOWN - 10 : UP) * Math.pow(rx / R, .7)), y0 = a.fwd ? Y + 14 : Y;
+        a.el.setAttribute('d', `M${x1.toFixed(1)},${y0} A${rx.toFixed(1)},${ry.toFixed(1)} 0 0 ${(x2 > x1) !== a.fwd ? 1 : 0} ${x2.toFixed(1)},${y0}`);
+    }
+    const lo = i => i ? (x[i - 1] + x[i]) / 2 : x[0] - (N > 1 ? (x[1] - x[0]) / 2 : 4);
+    const hi = i => i < N - 1 ? (x[i] + x[i + 1]) / 2 : x[i] + (N > 1 ? (x[i] - x[i - 1]) / 2 : 4);
+    const sel = am.hot ?? am.pin;
+    let last = -1e9;
+    const shown = new Set();
+    for (let i = 0; i < N; i++) {
+        const e = list[i], a = lo(i), b = hi(i), gap = Math.min(i ? x[i] - x[i - 1] : 1e9, i < N - 1 ? x[i + 1] - x[i] : 1e9);
+        am.strip[i].setAttribute('x', a.toFixed(1)); am.strip[i].setAttribute('width', Math.max(.5, b - a).toFixed(1));
+        const r = gap >= 7 ? Math.min(gap / 2 - 1, 2 + 1.3 * Math.sqrt(e.mentioned_by.length)) : 0;
+        am.dots[i].setAttribute('cx', x[i].toFixed(1)); am.dots[i].setAttribute('r', r.toFixed(1));
+        if (am.ticks[i]) { am.ticks[i].setAttribute('x1', x[i].toFixed(1)); am.ticks[i].setAttribute('x2', x[i].toFixed(1)); am.ticks[i].setAttribute('visibility', r > 4 ? 'hidden' : 'visible'); }
+        // A title where the lens has made room for one; a number where there's
+        // a line's height, at the tens, and on the entry in hand.
+        const full = gap >= 22, want = gap >= 13 || am.tick[i] || e.n === sel;
+        if (!want || x[i] - last < 13 && e.n !== sel) continue;
+        last = x[i]; shown.add(i);
+        let t = am.labels.get(i);
+        if (!t) am.labels.set(i, t = el('text', { class: 'al' }, am.glabels));
+        const txt = full ? `D${e.n} ${clip(plain(e.title), 26)}` : 'D' + e.n;
+        if (t.textContent !== txt) t.textContent = txt;
+        t.setAttribute('transform', `translate(${(x[i] - 2).toFixed(1)},${Y + 26 + (r > 4 ? r - 4 : 0)}) rotate(55)`);
+        t.setAttribute('class', 'al' + (e.n === sel ? ' on' : full || gap >= 13 ? '' : ' dim'));
+        t.removeAttribute('display');
+    }
+    for (const [i, t] of am.labels) if (!shown.has(i)) t.setAttribute('display', 'none');
+    if (sel == null) am.mark.setAttribute('visibility', 'hidden');
+    else { const i = am.idx.get(sel); am.mark.setAttribute('x', lo(i).toFixed(1)); am.mark.setAttribute('width', Math.max(2, hi(i) - lo(i)).toFixed(1)); am.mark.setAttribute('visibility', 'visible'); }
+    $('a-zoom').textContent = '×' + (am.d + 1).toFixed(am.d < 9 ? 1 : 0).replace(/\.0$/, '');
+    am.svg.classList.toggle('lens', am.d > 0);
+}
+// The arcs of the entry under the pointer, or the one held; with neither,
+// those the search matches.
+function aFocus() {
+    const n = am.hot ?? am.pin;
+    for (const x of am.arcs) x.el.style.strokeOpacity = n != null ? (x.s === n || x.t === n ? 1 : .08) : !matched || matched.has(x.s) || matched.has(x.t) ? '' : .06;
+}
+function aPinned() {
+    const n = am.pin;
+    $('a-pin').hidden = n == null;
+    $('a-read').replaceChildren();
+    if (n == null) return;
+    $('a-pin').innerHTML = `<span>Holding ${dref(n)}</span><button class="chip" id="a-unpin">Let go</button>`;
+    $('a-read').append(cloneEntry(n, 'arcs', `<a href="#around-D${n}">Around D${n}</a>`));
+}
+function aUnpin() {
+    if (am.pin == null) { aLens(am.f, 0); return; }
+    am.pin = null; history.replaceState(null, '', '#arcs');
+    aPinned(); aFocus(); aLens(am.f, 0);
+}
+$('a-pin').addEventListener('click', ev => { if (ev.target.id === 'a-unpin') aUnpin(); });
+$('a-in').addEventListener('click', () => { aZoom(1.6); aLater(); });
+$('a-out').addEventListener('click', () => { aZoom(1 / 1.6); aLater(); });
+$('a-reset').addEventListener('click', () => aLens(am.f, 0));
+function aShow() {
+    const moved = am.moved; am.moved = false;
+    am.axis = $('a-axis').value; am.colour = $('a-colour').value; am.retire = $('a-retire').checked;
+    const key = [am.axis, am.colour, am.retire, $('astage').clientWidth].join('/');
+    const fresh = key !== am.key;
+    if (fresh) { aBuild(); am.key = key; }
+    const N = am.list.length;
+    $('a-legend').innerHTML = (am.colour === 'section' ? '<span>arcs and strip: section (hover for its name)</span>'
+        : am.colour === 'attr' ? Object.keys(ATTR).filter(c => D.counts.attribution[c]).map(c => `<span><i style="background:${attrColour(c)}"></i>${ATTR[c]}</span>`).join('')
+        : '<span><i style="background:hsl(205 70% var(--sec-l))"></i>near</span><span><i style="background:hsl(15 70% var(--sec-l))"></i>far</span>')
+        + '<span><i class="line" style="color:var(--retire)"></i>retires</span>'
+        + `<span>${N} entries, ${am.arcs.length} arcs</span>`;
+    aPinned(); aFocus();
+    // An entry newly held comes under the lens, wide enough for its neighbours' titles.
+    if (am.pin != null && (moved || fresh)) {
+        const f = am.idx.get(am.pin) / Math.max(1, N - 1);
+        if (fresh && !moved) { am.f = f; aDraw(); } else aLens(f, Math.max(am.d, am.dread));
+    } else aDraw();
+}
+for (const id of ['a-axis', 'a-colour', 'a-retire']) $(id).addEventListener('change', () => aShow());
+let resize = 0;
+window.addEventListener('resize', () => { clearTimeout(resize); resize = setTimeout(() => { if (view === 'arcs') aShow(); if (view === 'around') nLines(); }, 150); });
+
+theme(store.theme || 'system');
+renderLog();
+route();
+</script>

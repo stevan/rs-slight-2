@@ -1,0 +1,10 @@
+ann bob 30: done
+bob cy 100: refused, bob has only 80
+cy ann -5: refused, the amount must be more than 0
+ann dee 10: refused, no account dee
+bob cy 80: done
+ann ann 10: done
+ann 70
+bob 0
+cy 80
+total 150

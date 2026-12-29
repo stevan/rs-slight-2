@@ -1,0 +1,8 @@
+3 4 + = 7
+2 3 4 * + = 14
+10 4 - 2 * = 12
+-7 2 / = -3
+5 0 / = error: division by zero
+1 + = error: not enough numbers
+1 2 = error: too many numbers
+4 2 ^ = error: unknown word ^

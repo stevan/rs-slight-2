@@ -1,0 +1,10 @@
+8 requests, 1 not understood
+200: 5
+302: 1
+304: 1
+404: 1
+/index.html     3    4652
+/style.css      2    1024
+/login          1       0
+/missing.png    1     209
+/report.csv     1   90210

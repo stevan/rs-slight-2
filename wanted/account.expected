@@ -1,0 +1,9 @@
+Ada pays in 50:        (ok 150)
+Ada takes out 500:     (refused 150)
+Ada is paid interest:  (ok 158)
+Bo takes out 60:       (ok -40)
+Bo takes out 60 more:  (refused -40)
+Bo is paid interest:   (not-understood msg/interest)
+Bo pays in 100:        (ok 60)
+balances:              (158 60)
+after twenty more:     368

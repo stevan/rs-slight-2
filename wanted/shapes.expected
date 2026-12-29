@@ -1,0 +1,8 @@
+dot: a shape/circle of area 3
+door: a shape/rect of area 6
+tile: a shape/square of area 4, which is also a shape/rect
+three times the size:
+dot: a shape/circle of area 28
+door: a shape/rect of area 54
+tile: a shape/square of area 36, which is also a shape/rect
+and the first is still #<shape/circle "dot" 1>
