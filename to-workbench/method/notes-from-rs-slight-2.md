@@ -8,3 +8,7 @@
 - **A golden runner that dropped `; args:`.** `method/golden-tests.md` lists
   it, and the `t/run.sh` this project started with didn't pass the arguments
   to the program. The first test to use it found out.
+- **A hint between builders can be wrong.** Step 1's builder told step 2's
+  where an error's continuation was, and had one case backwards. It was
+  cheap to find because the expected output came from the oracle, not from
+  either of them. Passing hints on is worth it; trusting them isn't.
