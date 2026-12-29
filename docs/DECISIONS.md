@@ -83,8 +83,8 @@ a frame for every argument, as `interpreter-layer-4-the-machine` has it.
 
 **D12. A builtin in the Prelude means the builtin.** *(Default)* The
 Prelude's code holds it, not the global, so `(define + -)` leaves `inc` and
-`map` alone, as in the first one. Its own two helpers, `%more?` and
-`%too-short`, are globals a program could see. Rejected: a second table of
+`map` alone, as in the first one. Its own helpers, `%pair?`, `%not-a-list`
+and `%too-short`, are globals a program could see. Rejected: a second table of
 globals for the Prelude.
 
 **D13. The oracle's stack traces are cut off, not marked as differing.**
@@ -97,3 +97,18 @@ and `t/run.sh` now pass a test's `; args:` to the program. Rejected:
 like the others, and small enough to run under `make stress`; time a
 larger number by changing it in a copy. Rejected: a directory of
 benchmarks for one program.
+
+## Handlers and `match` (step 2)
+
+**D15. The meta-stack is cells on the heap, and running out of memory isn't
+performed.** *(Default)* A function that handles itself for ever then ends
+as endless recursion does (D9), and the collector needs one more root. A
+handler couldn't make room, so none is asked. Rejected: a `Vec` of
+segments, which grows with no limit.
+
+**D16. `^name` is built, and `error?` isn't.** *(Default)* No wanted program
+uses `^name`, but the plan asks for patterns of each kind, and without it
+`^x` would silently bind a name. `try` matches `('error ..._)` itself, so
+nothing needs `error?` (D4). Rejected: a syntax error for `^name`. Until
+step 5, `(space/class ...)` in a pattern is an ordinary list whose first
+item is bound.

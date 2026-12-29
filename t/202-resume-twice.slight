@@ -1,0 +1,8 @@
+; A continuation can be resumed once.
+(define k (handle (lambda () (+ 1 (perform :x))) (lambda (p k) k)))
+(print (resume k 1))
+(pprint (try (lambda () (resume k 1)) (lambda (e) e)))
+(pprint (try (lambda () (handle (lambda () (perform 1)) (lambda (p k) (resume k 1) (resume k 2))))
+             (lambda (e) (car (cdr e)))))
+(print (resume k 1))
+(print "not here")

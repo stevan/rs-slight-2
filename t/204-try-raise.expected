@@ -1,0 +1,14 @@
+(error not-a-pair 5)
+3
+my-reason
+(error raised "no money")
+(error raised (a 1))
+(error 1)
+6
+(error raised 2)
+(error not-callable 2)
+(error raised 1)
+#<builtin err/raise>
+20000
+(error raised bottom)
+(error not-a-pair 1)

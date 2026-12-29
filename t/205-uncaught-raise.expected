@@ -1,0 +1,4 @@
+before
+1
+205-uncaught-raise.slight: unhandled: (error raised "negative")
+exit: 1

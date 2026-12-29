@@ -75,3 +75,38 @@ fn a_string_too_long_is_an_error() {
     let (_, result, _) = run("(defun double (s) (double (concat s s))) (double \"x\")");
     assert_eq!(result, Err("unhandled: (error too-long ())".into()));
 }
+
+#[test]
+fn handlers_and_matches_leave_nothing_behind() {
+    // Each turn: a handler left unused, one that drops its continuation and
+    // one that resumes it, an error caught, one repaired and clauses that
+    // fail part way. The thunk that's always performing is resumed in tail
+    // position for as long as the loop lasts.
+    let turns = |n: u32| {
+        let (out, result, bytes) = run(&format!(
+            "(defun turn (i)
+                 (handle (lambda () i) list)
+                 (handle (lambda () (perform i)) list)
+                 (handle (lambda () (+ 1 (perform i))) (lambda (p k) (resume k p)))
+                 (try (lambda () (raise i)) (lambda (e) e))
+                 (handle (lambda () (list (car i) (i 2))) (lambda (e k) (resume k list)))
+                 (match (list 1 2 i) ((a b 0) a) ((a b c d) d) ((a ...r) r)))
+             (defun go (i)
+                 (turn i)
+                 (perform i)
+                 (go (inc i)))
+             (print (handle (lambda () (go 0))
+                            (lambda (p k) (if (< p {n}) (resume k p) :done))))"
+        ));
+        assert_eq!((out.as_str(), result), ("done\n", Ok(())));
+        bytes
+    };
+    assert_eq!(turns(1_000), turns(1_000_000));
+}
+
+#[test]
+fn endless_nesting_of_handlers_runs_out_of_memory() {
+    // Nothing but the meta-stack grows: it's on the heap, so it's counted.
+    let (_, result, _) = run("(defun f () (handle f list)) (f)");
+    assert_eq!(result, Err("unhandled: (error out-of-memory ())".into()));
+}

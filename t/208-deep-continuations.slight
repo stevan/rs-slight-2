@@ -1,0 +1,21 @@
+; A continuation of 20,000 frames is kept, resumed, and dropped.
+(defun sum-performing (n) (if (== n 0) (perform 0) (+ n (sum-performing (dec n)))))
+(print (handle (lambda () (sum-performing 20000)) (lambda (p k) (resume k 1))))
+(defun each (i n)
+    (if (< i n) (do (perform i) (each (inc i) n)) :done))
+(defun total (event acc)
+    (match event
+        (:done acc)
+        ((i k) (total (resume k ()) (+ acc i)))))
+(print (total (handle (lambda () (each 0 20000)) list) 0))
+; a handle around each turn, and a handler that loops
+(defun turns (i n)
+    (if (< i n)
+        (do (handle (lambda () (perform i)) (lambda (p k) p))
+            (turns (inc i) n))
+        :done))
+(print (turns 0 20000))
+(defun serve (i)
+    (handle (lambda () (perform i))
+            (lambda (p k) (if (< p 20000) (serve (inc p)) p))))
+(print (serve 0))

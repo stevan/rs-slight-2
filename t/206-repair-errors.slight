@@ -1,0 +1,35 @@
+; An error can be repaired: the value resumed with stands for what failed.
+(defun repair (thunk value)
+    (handle thunk (lambda (e k) (pprint e) (resume k value))))
+
+(pprint (repair (lambda () (+ 1 (car 5))) 41))
+(pprint (repair (lambda () (+ 1 zork)) 7))
+(pprint (repair (lambda () (if (car 5) 1 2)) #f))
+(pprint (repair (lambda () (list (cons 1) 2)) :v))
+(pprint (repair (lambda () (list (car 1 2) 3)) :v))
+(pprint (repair (lambda () (list (< 1 "a") 2)) :v))
+(pprint (repair (lambda () (list (raise :x) 2)) 3))
+(pprint (repair (lambda () (+ 1 (match 3 ((a b) 1)))) 5))
+(pprint (repair (lambda () (+ 1 (match 3 (^zz 1) (_ 100)))) 3))
+
+; a call that can't begin takes the value as the function to call
+(pprint (repair (lambda () (list (5 1) 2)) (lambda (x) (list :called x))))
+(pprint (repair (lambda () (list ((lambda (a) a) (print :arg) 2) 3))
+                (lambda (x y) (list :called x y))))
+(pprint (repair (lambda () (list (zzz 1 2) 3)) (lambda (a b) b)))
+(pprint (repair (lambda () (list ((car (list 5)) (car (list 1 2))) 3)) (lambda (x) x)))
+
+; the list functions
+(pprint (repair (lambda () (map inc 5)) 9))
+(pprint (repair (lambda () (filter not 5)) 9))
+(pprint (repair (lambda () (length 5)) 9))
+(pprint (repair (lambda () (reverse 5)) 9))
+(pprint (repair (lambda () (append 5 (list 1))) 9))
+(pprint (repair (lambda () (list/foldl 0 + 5)) 9))
+(pprint (repair (lambda () (map inc (cons 1 5))) 9))
+(pprint (repair (lambda () (take 3 (list 1))) (list 9)))
+(pprint (repair (lambda () (skip 3 (list 1))) (list 9)))
+(pprint (repair (lambda () (take 1 5)) 9))
+(pprint (repair (lambda () (skip 1 5)) 9))
+(pprint (repair (lambda () (list (str/join "," 5) 1)) 9))
+(pprint (repair (lambda () (str/join 5 (list 1))) 9))

@@ -1,0 +1,3 @@
+not printed
+213-syntax-match-twice.slight: a pattern binds a twice
+exit: 1

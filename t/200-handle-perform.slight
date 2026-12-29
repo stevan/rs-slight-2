@@ -1,0 +1,27 @@
+; The handler answers, declines, or is never asked.
+(pprint (handle (lambda () (+ 1 (perform :how-many))) (lambda (p k) (resume k 41))))
+(pprint (handle (lambda () (+ 1 (perform :how-many))) (lambda (p k) (list :gave-up p))))
+(pprint (handle (lambda () 7) (lambda (p k) :never)))
+(pprint (handle (lambda () (perform 1)) list))
+
+; resume gives the handler's caller what the body then comes to
+(pprint (handle (lambda () (+ 1 (perform 1))) (lambda (p k) (list :after (resume k 10)))))
+
+; a continuation kept, and resumed from somewhere else
+(define later (handle (lambda () (+ 1 (perform :x))) (lambda (p k) k)))
+(pprint later)
+(print later " " (eq? later later))
+(define add-one (lambda () (+ 100 (resume later 5))))
+(pprint (add-one))
+
+; performed in tail position, and a define at the top of a thunk
+(pprint (handle (lambda () (perform 2)) (lambda (p k) (resume k (* p p)))))
+(pprint (handle (lambda () (define y (perform 1)) (define z 2) (+ y z)) (lambda (p k) (resume k 10))))
+
+; handle, perform and resume are values like any builtin
+(define h handle)
+(pprint (h (lambda () (+ 1 (perform 2))) (lambda (p k) (resume k p))))
+(pprint (handle (lambda () (map (lambda (x) (perform x)) (list 1 2 3))) (lambda (p k) (resume k (* p 10)))))
+(pprint handle)
+(pprint perform)
+(pprint resume)

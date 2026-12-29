@@ -1,0 +1,5 @@
+(defun loop (state n)
+    (match state
+        ((:go i)   (if (< i n) (loop (list :go (inc i)) n) (loop (list :stop i) n)))
+        ((:stop i) i)))
+(print (loop (list :go 0) 1000000))

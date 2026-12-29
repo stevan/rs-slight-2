@@ -1,0 +1,2 @@
+218-syntax-match-unnamed-rest.slight: a rest pattern must be named: (...)
+exit: 1

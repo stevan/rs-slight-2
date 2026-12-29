@@ -20,9 +20,14 @@ pub enum Kind {
     Let,
     Define,
     Call,
+    Match,
+    /// The first cell of a segment on the meta-stack: its handler.
+    Prompt,
+    /// A continuation: its handler and frames. Not a frame.
+    Cont,
 }
 
-const KINDS: [Kind; 11] = [
+const KINDS: [Kind; 14] = [
     Kind::Free,
     Kind::Pair,
     Kind::Closure,
@@ -34,6 +39,9 @@ const KINDS: [Kind; 11] = [
     Kind::Let,
     Kind::Define,
     Kind::Call,
+    Kind::Match,
+    Kind::Prompt,
+    Kind::Cont,
 ];
 
 const KIND: u8 = 0x0f;

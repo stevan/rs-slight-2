@@ -2,26 +2,33 @@
 //! are chains of cells on the heap, so recursion is limited by memory and a
 //! tail call is one made with no frame of its caller's left.
 //!
-//! A frame chain ends in `()`. That end is where step 2 will cut: a segment
-//! is such a chain, and the meta-stack holds the others.
+//! A frame chain ends in `()`, and is one segment. `k` is the current one, and
+//! `m` the meta-stack of those beneath it, each with the handler that was
+//! installed above it. `handle`, `perform` and `resume` move whole segments,
+//! so they cost the same however deep the stack is.
 
 use std::io::Write;
 
-use crate::builtins::BUILTINS;
+use crate::builtins::{equal, BUILTINS};
 use crate::heap::{Heap, Kind};
 use crate::resolver::{self, NAMED, REST};
 use crate::symbols::{Globals, Symbols};
 use crate::word::{Tag, Word};
 
-/// An error of the machine's: `(error kind detail)`.
+/// What stops a step. An error of the machine's is performed, as
+/// `(error kind detail)`; with no kind, the detail is a payload that there
+/// was no handler for.
 pub struct Fault {
-    pub kind: &'static str,
-    pub detail: Word,
+    kind: Option<&'static str>,
+    detail: Word,
 }
 
 impl Fault {
     pub fn new(kind: &'static str, detail: Word) -> Fault {
-        Fault { kind, detail }
+        Fault {
+            kind: Some(kind),
+            detail,
+        }
     }
 }
 
@@ -36,6 +43,7 @@ pub struct Machine<'o> {
     c: Word,
     e: Word,
     k: Word,
+    m: Word,
     returning: bool,
     /// A builtin's arguments, while it runs.
     args: Vec<Word>,
@@ -54,6 +62,7 @@ impl<'o> Machine<'o> {
             c: Word::NIL,
             e: Word::NIL,
             k: Word::NIL,
+            m: Word::NIL,
             returning: false,
             args: Vec::new(),
             stress: 0,
@@ -73,16 +82,18 @@ impl<'o> Machine<'o> {
     }
 
     fn collect(&mut self) {
-        let roots = [self.c, self.e, self.k];
+        let roots = [self.c, self.e, self.k, self.m];
         let globals = self.globals.values.iter().copied();
         self.heap.collect(roots.into_iter().chain(globals));
     }
 
-    /// Runs one top-level form's code.
-    pub fn execute(&mut self, code: Word) -> Result<(), Fault> {
+    /// Runs one top-level form's code. An error is the payload that nothing
+    /// handled.
+    pub fn execute(&mut self, code: Word) -> Result<(), Word> {
         self.c = code;
         self.e = Word::NIL;
         self.k = Word::NIL;
+        self.m = Word::NIL;
         self.returning = false;
         loop {
             let mut due = self.heap.begin_step();
@@ -96,18 +107,169 @@ impl<'o> Machine<'o> {
             if due {
                 self.collect();
                 if self.heap.exhausted() {
-                    return Err(Fault::new("out-of-memory", Word::NIL));
+                    // Not performed: a handler couldn't make room.
+                    return Err(self.error("out-of-memory", Word::NIL));
                 }
             }
-            if !self.returning {
-                self.step_eval()?;
+            let stepped = if !self.returning {
+                self.step_eval()
             } else if self.k != Word::NIL {
-                self.step_return()?;
+                self.step_return()
+            } else if self.m != Word::NIL {
+                // A body has finished: its value goes to `handle`'s caller.
+                self.leave_segment();
+                Ok(())
             } else {
                 self.c = Word::NIL;
                 return Ok(());
+            };
+            if let Err(fault) = stepped {
+                self.throw(fault)?;
             }
         }
+    }
+
+    fn error(&mut self, kind: &str, detail: Word) -> Word {
+        let error = self.syms.intern("error");
+        let kind = self.syms.intern(kind);
+        let detail = self.heap.cons(detail, Word::NIL);
+        let rest = self.heap.cons(kind, detail);
+        self.heap.cons(error, rest)
+    }
+
+    /// Performs a fault. `k` is what was waiting for the value of whatever
+    /// failed, so a handler can resume with a replacement.
+    fn throw(&mut self, mut fault: Fault) -> Result<(), Word> {
+        loop {
+            let Some(kind) = fault.kind else {
+                return Err(fault.detail);
+            };
+            let payload = self.error(kind, fault.detail);
+            match self.perform(payload) {
+                Ok(()) => return Ok(()),
+                // The handler couldn't be called. Each turn takes one off,
+                // so this ends.
+                Err(next) => fault = next,
+            }
+        }
+    }
+
+    /// Puts `k` on the meta-stack under `handler`.
+    fn enter_segment(&mut self, handler: Word) {
+        let below = self.heap.alloc(Kind::Frame, self.k, self.m);
+        self.m = self.heap.alloc(Kind::Prompt, handler, below);
+    }
+
+    /// Goes back to the segment beneath, and gives the handler between.
+    fn leave_segment(&mut self) -> Word {
+        let [handler, below] = self.heap.get(self.m);
+        let [k, rest] = self.heap.get(below);
+        self.heap.free(self.m);
+        self.heap.free(below);
+        self.k = k;
+        self.m = rest;
+        handler
+    }
+
+    pub fn handle(&mut self, thunk: Word, handler: Word) -> Result<(), Fault> {
+        self.enter_segment(handler);
+        self.k = Word::NIL;
+        self.invoke(thunk, &[])
+    }
+
+    pub fn perform(&mut self, payload: Word) -> Result<(), Fault> {
+        if self.m == Word::NIL {
+            return Err(Fault {
+                kind: None,
+                detail: payload,
+            });
+        }
+        let frames = self.k;
+        let handler = self.leave_segment();
+        let continuation = self.heap.alloc(Kind::Cont, handler, frames);
+        self.invoke(handler, &[payload, continuation])
+    }
+
+    pub fn resume(&mut self, continuation: Word, value: Word) -> Result<(), Fault> {
+        if self.heap.kind(continuation) != Some(Kind::Cont) {
+            return Err(Fault::new("not-a-continuation", continuation));
+        }
+        let [handler, frames] = self.heap.get(continuation);
+        if frames == Word::UNBOUND {
+            return Err(Fault::new("dead-continuation", continuation));
+        }
+        // The frames have one owner: from here, `k`.
+        self.heap.set_car(continuation, Word::NIL);
+        self.heap.set_cdr(continuation, Word::UNBOUND);
+        self.enter_segment(handler);
+        self.k = frames;
+        self.give(value);
+        Ok(())
+    }
+
+    /// A call the machine makes itself, of values it already has.
+    fn invoke(&mut self, callee: Word, args: &[Word]) -> Result<(), Fault> {
+        let mut acc = self.start(callee, args.len())?;
+        for &arg in args {
+            acc = self.heap.cons(arg, acc);
+        }
+        self.apply(callee, acc)
+    }
+
+    /// Runs a builtin, and gives its value unless it has gone elsewhere.
+    fn builtin(&mut self, i: u32, args: &[Word]) -> Result<(), Fault> {
+        let value = (BUILTINS[i as usize].run)(self, args)?;
+        if value != Word::UNBOUND {
+            self.give(value);
+        }
+        Ok(())
+    }
+
+    /// Whether `value` fits a pattern, consing what it binds onto `env`. A
+    /// `^name` is looked up in `e`, outside the match. The recursion is no
+    /// deeper than the pattern, which is code (D7).
+    fn fits(&mut self, pattern: Word, value: Word, env: &mut Word) -> Result<bool, Fault> {
+        if !self.heap.is_pair(pattern) {
+            return Ok(if pattern == Word::op(resolver::ANY) {
+                true
+            } else if pattern == Word::op(resolver::BIND) {
+                *env = self.heap.cons(value, *env);
+                true
+            } else {
+                equal(self, pattern, value)
+            });
+        }
+        let [head, rest] = self.heap.get(pattern);
+        Ok(match head.tag() {
+            Tag::Op(resolver::QUOTE) => equal(self, rest, value),
+            Tag::Op(resolver::CARET) => match (self.atom(rest), rest.tag()) {
+                (Some(wanted), _) => equal(self, wanted, value),
+                (None, Tag::Global(slot)) => {
+                    return Err(Fault::new("unbound", self.globals.name(slot)));
+                }
+                (None, _) => unreachable!("a variable"),
+            },
+            _ => {
+                let [mut items, tail] = self.heap.get(rest);
+                let mut value = value;
+                while items != Word::NIL {
+                    let [item, after] = self.heap.get(items);
+                    if !self.heap.is_pair(value) {
+                        return Ok(false);
+                    }
+                    let [first, others] = self.heap.get(value);
+                    if !self.fits(item, first, env)? {
+                        return Ok(false);
+                    }
+                    (items, value) = (after, others);
+                }
+                if tail == Word::NIL {
+                    value == Word::NIL
+                } else {
+                    self.fits(tail, value, env)?
+                }
+            }
+        })
     }
 
     fn give(&mut self, value: Word) {
@@ -253,6 +415,14 @@ impl<'o> Machine<'o> {
                     }
                 }
             }
+            resolver::MATCH => {
+                let [subject, clauses] = self.heap.get(rest);
+                self.push(Kind::Match, clauses, &[self.e]);
+                match self.simple(subject) {
+                    Some(value) => self.give(value),
+                    None => self.c = subject,
+                }
+            }
             resolver::DEFINE => {
                 let [slot, value] = self.heap.get(rest);
                 self.push(Kind::Define, slot, &[]);
@@ -293,6 +463,31 @@ impl<'o> Machine<'o> {
                 let slot = slot.as_int().expect("a slot") as u32;
                 self.globals.values[slot as usize] = value;
                 self.give(self.globals.name(slot));
+            }
+            Some(Kind::Match) => {
+                // Fields: the clauses left, env. A step tries one of them,
+                // and the subject stays in `c` for the next.
+                let clauses = self.heap.car(self.k);
+                self.e = self.heap.car(self.heap.cdr(self.k));
+                if clauses == Word::NIL {
+                    self.pop::<2>();
+                    return Err(Fault::new("no-match", value));
+                }
+                let [clause, others] = self.heap.get(clauses);
+                let [pattern, body] = self.heap.get(clause);
+                let mut env = self.e;
+                match self.fits(pattern, value, &mut env) {
+                    Ok(true) => {
+                        self.pop::<2>();
+                        self.e = env;
+                        self.evaluate(body);
+                    }
+                    Ok(false) => self.heap.set_car(self.k, others),
+                    Err(fault) => {
+                        self.pop::<2>();
+                        return Err(fault);
+                    }
+                }
             }
             Some(Kind::Call) => {
                 // Fields: where it has got to, callee, arguments, env.
@@ -335,14 +530,19 @@ impl<'o> Machine<'o> {
             let builtin = &BUILTINS[i as usize];
             if argc <= DIRECT && builtin.arity.is_none_or(|n| n == argc) {
                 if let Some(values) = self.atoms(args) {
-                    let value = (builtin.run)(self, &values[..argc])?;
-                    self.give(value);
-                    return Ok(());
+                    return self.builtin(i, &values[..argc]);
                 }
             }
         }
-        let acc = self.start(callee, argc)?;
-        self.arguments(args, callee, acc, false)
+        match self.start(callee, argc) {
+            Ok(acc) => self.arguments(args, callee, acc, false),
+            Err(fault) => {
+                // As when the callee had to be evaluated: a handler resumes
+                // with something to call in its place.
+                self.push(Kind::Call, code, &[Word::UNBOUND, Word::NIL, self.e]);
+                Err(fault)
+            }
+        }
     }
 
     /// Checks the callee, and gives what its arguments are consed onto: a
@@ -414,13 +614,12 @@ impl<'o> Machine<'o> {
             }
             args.reverse();
             let result = if builtin.arity.is_none_or(|n| n == args.len()) {
-                (builtin.run)(self, &args)
+                self.builtin(i, &args)
             } else {
                 Err(Fault::new("arity", callee))
             };
             self.args = args;
-            self.give(result?);
-            return Ok(());
+            return result;
         }
         let [node, env] = self.heap.get(callee);
         let [info, body] = self.heap.get(node);

@@ -17,7 +17,7 @@ that, and for fractions, they're 64-bit floats. Nothing can be changed.
 ## Forms
 
 `quote` (`'x`), `if`, `lambda`, `do`, `let` and `define` (the same word),
-`defun`, `when`, `cond`. At top level a name is a global. In a body it
+`defun`, `when`, `cond`, `case`, `match`. At top level a name is a global. In a body it
 lasts for the rest of that sequence. A call that is a function's last act
 takes no space, so loops are recursion.
 
@@ -33,6 +33,59 @@ takes no space, so loops are recursion.
 ```output
 (4 3 2 1) 6
 half 0.5, big 10000000000
+```
+
+## `case` and `match`
+
+`(case x (value body ...) ...)` takes the first clause whose value is `eq?`
+to `x`; a clause that starts `#true` is the default.
+
+`(match x (pattern body ...) ...)` takes the first clause whose pattern
+fits. `_` fits anything, a name fits and binds it, a number, string,
+boolean, `()` or quoted datum (`:tag`, `'(1 2)`) is compared whole,
+`^name` is what that variable holds outside the match, and `(p1 p2)` is a
+list of just that many, `(p1 ...rest)` of at least that many. If none fits
+it's the error `no-match`.
+
+```slight
+(defun total (items)
+    (match items
+        (()                      0)
+        (((:add n) ...others)    (+ n (total others)))
+        ((_ ...others)           (total others))))
+(define stop :end)
+(print (total '((add 2) (skip) (add 3))))
+(print (map (lambda (x) (case x (0 "none") (#true "some"))) '(0 4)))
+(pprint (match 'end (^stop :done) (_ :more)))
+```
+
+```output
+5
+("none" "some")
+done
+```
+
+## Handlers
+
+- `(handle thunk handler)` runs `thunk`. If it performs, `handler` is
+  called with the payload and the continuation, and its value is the value
+  of the `handle`.
+- `(perform payload)` calls the nearest handler.
+- `(resume k value)` carries on from the `perform`, with the handler still
+  installed. A continuation can be resumed once.
+
+```slight
+(defun count-from (n) (perform n) (count-from (inc n)))
+(defun next (event) (resume (cadr event) ()))
+(define first (handle (lambda () (count-from 10)) list))
+(print (car first) " " (car (next first)))
+(print (handle (lambda () (+ 1 (perform :how-many)))
+               (lambda (question k) (resume k 41))))
+```
+
+```output
+10 11
+42
 ```
 
 ## Builtins
@@ -65,5 +118,25 @@ half 0.5, big 10000000000
 
 ## Errors
 
-A mistake ends the program with `FILE: unhandled: (error kind detail)`.
-Nothing can catch one yet.
+An error is a list, `(error kind detail)`, performed like any payload, so
+a handler gets it and may resume with a value in place of what failed.
+(For a call that can't begin, because it isn't a function or is given the
+wrong number of arguments, that value is used as the function.)
+`(raise x)` is the error `(error raised x)`. `(try thunk on-error)` gives
+`(on-error error)` if an error is performed in `thunk`, and lets other
+payloads pass.
+
+```slight
+(pprint (try (lambda () (car 5)) (lambda (e) e)))
+(print (try (lambda () (raise "no")) caddr))
+(print (handle (lambda () (+ 1 (car 5))) (lambda (e k) (resume k 41))))
+```
+
+```output
+(error not-a-pair 5)
+no
+42
+```
+
+A payload nothing handles ends the program with `FILE: unhandled: PAYLOAD`.
+Running out of memory ends it too, and can't be caught.

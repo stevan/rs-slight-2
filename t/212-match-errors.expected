@@ -1,0 +1,7 @@
+(error no-match 3)
+(error no-match 1)
+(error not-a-pair 5)
+(1 2)
+one
+212-match-errors.slight: unhandled: (error no-match "three")
+exit: 1

@@ -1,0 +1,2 @@
+214-syntax-match-rest.slight: a rest pattern must come last in a list: ...r
+exit: 1

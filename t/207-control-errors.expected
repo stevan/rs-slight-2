@@ -1,0 +1,18 @@
+(error not-a-continuation 5)
+(error arity #<builtin ctl/perform>)
+(error arity #<builtin ctl/resume>)
+(error arity #<builtin ctl/handle>)
+(error arity #<builtin err/raise>)
+1
+(error arity #<lambda>)
+((error not-callable 5) #<continuation>)
+((error arity #<lambda>) #<continuation>)
+((error arity #<builtin list/car>) #<continuation>)
+(error not-callable 5)
+(9 1)
+(error not-callable 5)
+(9 1)
+(error arity #<builtin list/car>)
+(9 1)
+207-control-errors.slight: unhandled: (error not-callable 5)
+exit: 1

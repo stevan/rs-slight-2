@@ -11,7 +11,7 @@ mod word;
 
 use std::io::Write;
 
-use machine::{Fault, Machine};
+use machine::Machine;
 use reader::Reader;
 use resolver::Resolver;
 use word::Word;
@@ -69,18 +69,13 @@ impl<'o> Slight<'o> {
             let code =
                 Resolver::new(&mut m.heap, &mut m.syms, &mut m.globals, prelude).top(form)?;
             m.heap.end_load();
-            m.execute(code).map_err(|fault| unhandled(m, fault))?;
+            m.execute(code).map_err(|payload| unhandled(m, payload))?;
         }
         Ok(())
     }
 }
 
-fn unhandled(m: &mut Machine, fault: Fault) -> String {
-    let error = m.syms.intern("error");
-    let kind = m.syms.intern(fault.kind);
-    let detail = m.heap.cons(fault.detail, Word::NIL);
-    let rest = m.heap.cons(kind, detail);
-    let payload = m.heap.cons(error, rest);
+fn unhandled(m: &mut Machine, payload: Word) -> String {
     let mut text = "unhandled: ".to_string();
     printer::write(&mut text, &m.heap, &m.syms, payload);
     text

@@ -1,0 +1,20 @@
+(defun show (thunk) (pprint (try thunk (lambda (e) e))))
+(show (lambda () (resume 5 1)))
+(show (lambda () (perform)))
+(show (lambda () (resume 1)))
+(show (lambda () (handle 1)))
+(show (lambda () (raise)))
+(show (lambda () (handle (lambda () 1) 5)))
+(show (lambda () (handle (lambda () (perform 1)) (lambda (x) x))))
+; the thunk is run under the handler, so its errors come to it
+(pprint (handle 5 list))
+(pprint (handle (lambda (x) 1) list))
+(pprint (handle car list))
+
+; the value resumed with is the call's, when it's the machine that calls
+(defun outer (thunk) (handle thunk (lambda (e k) (pprint e) (resume k 9))))
+(pprint (outer (lambda () (list (handle 5 (lambda (e k) (resume k (perform e)))) 1))))
+(pprint (outer (lambda () (list (handle (lambda () (perform :p)) 5) 1))))
+(pprint (outer (lambda () (list (handle (lambda () (perform :p)) car) 1))))
+
+(handle (lambda () (perform 1)) 5)

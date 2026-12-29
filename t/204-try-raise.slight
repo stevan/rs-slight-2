@@ -1,0 +1,26 @@
+(pprint (try (lambda () (car 5)) (lambda (e) e)))
+(pprint (try (lambda () (+ 1 2)) (lambda (e) :failed)))
+(pprint (try (lambda () (raise :my-reason)) caddr))
+(pprint (try (lambda () (raise "no money")) (lambda (e) e)))
+(pprint (try (lambda () (raise (list :a 1))) (lambda (e) e)))
+; anything shaped like an error is caught, raised or performed
+(pprint (try (lambda () (perform (list 'error 1))) (lambda (e) e)))
+; anything else goes past try, and its answer comes back
+(pprint (handle (lambda () (try (lambda () (+ 1 (perform 1))) (lambda (e) e)))
+                (lambda (p k) (resume k 5))))
+(pprint (try (lambda () (try (lambda () (raise 1)) (lambda (e) (raise 2)))) (lambda (e) e)))
+(pprint (try (lambda () (try 1 2)) (lambda (e) e)))
+(define r raise)
+(pprint (try (lambda () (r 1)) (lambda (e) e)))
+(pprint raise)
+; try in a loop, and deep inside one
+(defun tries (n caught)
+    (if (== n 0) caught
+        (tries (dec n) (+ caught (try (lambda () (raise n)) (lambda (e) 1))))))
+(print (tries 20000 0))
+(defun down (n) (if (== n 0) (raise :bottom) (+ 1 (down (dec n)))))
+(pprint (try (lambda () (down 20000)) (lambda (e) e)))
+; a redefined name of the Prelude's doesn't change try
+(define handle 1)
+(define resume 2)
+(pprint (try (lambda () (car 1)) (lambda (e) e)))

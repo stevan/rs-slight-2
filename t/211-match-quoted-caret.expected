@@ -1,0 +1,16 @@
+yes
+yes
+yes
+no
+5
+y
+n
+2
+unknown
+1
+n
+2
+first
+(error unbound zzz)
+211-match-quoted-caret.slight: a pattern both binds a and asks for ^a, which is the a outside it
+exit: 1

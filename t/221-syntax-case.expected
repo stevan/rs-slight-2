@@ -1,0 +1,2 @@
+221-syntax-case.slight: case expects (case topic (value body ...) ...): (case)
+exit: 1

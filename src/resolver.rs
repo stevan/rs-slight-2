@@ -2,6 +2,7 @@
 //! other a global slot, and every special form an opcode. A call is its
 //! argument count, then the callee and arguments. Code is permanent.
 
+use crate::builtins::BUILTINS;
 use crate::heap::{Heap, Kind};
 use crate::printer;
 use crate::symbols::{Globals, Symbols};
@@ -13,6 +14,13 @@ pub const LAMBDA: u32 = 2;
 pub const DO: u32 = 3;
 pub const LET: u32 = 4;
 pub const DEFINE: u32 = 5;
+pub const MATCH: u32 = 6;
+/// Patterns. A list is `(LIST items . rest)`, a quoted pair `(QUOTE . it)`,
+/// `^name` is `(CARET . variable)`, and any other word is itself.
+pub const LIST: u32 = 7;
+pub const CARET: u32 = 8;
+pub const ANY: u32 = 9;
+pub const BIND: u32 = 10;
 
 /// In a lambda's first word, above its number of fixed parameters.
 pub const REST: i32 = 2;
@@ -80,7 +88,17 @@ impl<'a> Resolver<'a> {
         Some(self.syms.name(head)).filter(|name| {
             matches!(
                 *name,
-                "quote" | "if" | "lambda" | "do" | "let" | "define" | "defun" | "when" | "cond"
+                "quote"
+                    | "if"
+                    | "lambda"
+                    | "do"
+                    | "let"
+                    | "define"
+                    | "defun"
+                    | "when"
+                    | "cond"
+                    | "case"
+                    | "match"
             )
         })
     }
@@ -269,6 +287,159 @@ impl<'a> Resolver<'a> {
         Ok(self.sequence(&after))
     }
 
+    /// A `case` or `match` clause, taken apart.
+    fn clause(&self, clause: Word) -> Result<Vec<Word>, String> {
+        if !self.heap.is_pair(clause) {
+            return Err(self.complain("clause is not a list", clause));
+        }
+        Ok(self.items(clause))
+    }
+
+    /// The subject is bound where nothing can name it, and each value is
+    /// compared with it by `eq?`. A written `#true` or `#false` is the test
+    /// itself, as in the first rs-slight.
+    fn case(&mut self, items: &[Word]) -> Result<Word, String> {
+        let subject = self.resolve(items[1])?;
+        let eq = BUILTINS.iter().position(|b| b.name == "eq?").expect("eq?");
+        self.scope.push(Word::NIL);
+        let mut clauses = Vec::new();
+        for &clause in &items[2..] {
+            let parts = self.clause(clause)?;
+            let test = if parts[0] == Word::TRUE || parts[0] == Word::FALSE {
+                parts[0]
+            } else {
+                // The subject is as far down as the value's own names leave
+                // it: a value binds none.
+                let value = self.resolve(parts[0])?;
+                let call = self.list(&[Word::builtin(eq as u32), Word::var(0), value]);
+                self.code(Word::int(2), call)
+            };
+            clauses.push((test, self.body(&parts[1..])?));
+        }
+        self.scope.pop();
+        let body = self.chain(clauses);
+        let rest = self.code(subject, body);
+        Ok(self.code(Word::op(LET), rest))
+    }
+
+    fn matching(&mut self, items: &[Word]) -> Result<Word, String> {
+        let subject = self.resolve(items[1])?;
+        let mut clauses = Vec::new();
+        for &clause in &items[2..] {
+            let parts = self.clause(clause)?;
+            let outer = self.scope.len();
+            let mut asked = Vec::new();
+            let pattern = self.pattern(parts[0], outer, &mut asked)?;
+            if let Some(&name) = asked.iter().find(|&n| self.scope[outer..].contains(n)) {
+                let name = self.syms.name(name);
+                return Err(format!(
+                    "a pattern both binds {name} and asks for ^{name}, which is the {name} outside it"
+                ));
+            }
+            let body = self.body(&parts[1..])?;
+            self.scope.truncate(outer);
+            clauses.push(self.code(pattern, body));
+        }
+        let clauses = self.list(&clauses);
+        let rest = self.code(subject, clauses);
+        Ok(self.code(Word::op(MATCH), rest))
+    }
+
+    /// Puts a name a pattern binds in scope. Those from `outer` on are the
+    /// pattern's own, in the order the machine binds them.
+    fn bind(&mut self, name: Word, outer: usize) -> Result<Word, String> {
+        if self.scope[outer..].contains(&name) {
+            let name = self.syms.name(name);
+            return Err(format!("a pattern binds {name} twice"));
+        }
+        self.scope.push(name);
+        Ok(Word::op(BIND))
+    }
+
+    fn pattern(
+        &mut self,
+        form: Word,
+        outer: usize,
+        asked: &mut Vec<Word>,
+    ) -> Result<Word, String> {
+        if Self::is_symbol(form) {
+            let name = self.syms.name(form).to_string();
+            if name == "_" {
+                return Ok(Word::op(ANY));
+            }
+            if name.starts_with("...") {
+                return Err(self.complain("a rest pattern must come last in a list", form));
+            }
+            let Some(variable) = name.strip_prefix('^') else {
+                return self.bind(form, outer);
+            };
+            if variable.is_empty() {
+                return Err("^ in a pattern must be followed by a variable's name".into());
+            }
+            let variable = self.syms.intern(variable);
+            asked.push(variable);
+            // It means what it would outside the match.
+            let bound = self.scope.split_off(outer);
+            let code = self.resolve(variable);
+            self.scope.extend(bound);
+            let code = code?;
+            return Ok(self.code(Word::op(CARET), code));
+        }
+        if !self.heap.is_pair(form) {
+            return Ok(self.keep(form));
+        }
+        let items = self.items(form);
+        if Self::is_symbol(items[0]) && self.syms.name(items[0]) == "quote" {
+            if items.len() != 2 {
+                return Err(self.complain("quote expects one argument", form));
+            }
+            let datum = self.keep(items[1]);
+            return Ok(if self.heap.is_pair(datum) {
+                self.code(Word::op(QUOTE), datum)
+            } else {
+                datum
+            });
+        }
+        self.deeper()?;
+        let mut patterns = Vec::with_capacity(items.len());
+        let mut tail = Word::NIL;
+        for (i, &item) in items.iter().enumerate() {
+            let name = if Self::is_symbol(item) {
+                self.syms.name(item).strip_prefix("...")
+            } else {
+                None
+            };
+            let Some(name) = name.map(str::to_string) else {
+                patterns.push(self.pattern(item, outer, asked)?);
+                continue;
+            };
+            if i + 1 != items.len() {
+                return Err(self.complain("a rest pattern must come last in a list", item));
+            }
+            tail = match name.as_str() {
+                "" => return Err(self.complain("a rest pattern must be named", form)),
+                "_" => Word::op(ANY),
+                _ => {
+                    let name = self.syms.intern(&name);
+                    self.bind(name, outer)?
+                }
+            };
+        }
+        self.depth -= 1;
+        let patterns = self.list(&patterns);
+        let rest = self.code(patterns, tail);
+        Ok(self.code(Word::op(LIST), rest))
+    }
+
+    /// Tests tried in turn.
+    fn chain(&mut self, clauses: Vec<(Word, Word)>) -> Word {
+        let mut code = Word::NIL;
+        for (test, then) in clauses.into_iter().rev() {
+            code = self.branch(test, then, code);
+        }
+        code
+    }
+
     fn branch(&mut self, test: Word, then: Word, otherwise: Word) -> Word {
         let arms = self.code(then, otherwise);
         let rest = self.code(test, arms);
@@ -350,11 +521,21 @@ impl<'a> Resolver<'a> {
                     let then = self.body(&parts[1..])?;
                     clauses.push((test, then));
                 }
-                let mut code = Word::NIL;
-                for (test, then) in clauses.into_iter().rev() {
-                    code = self.branch(test, then, code);
+                self.chain(clauses)
+            }
+            Some("case") => {
+                if items.len() < 2 {
+                    let shape = "case expects (case topic (value body ...) ...)";
+                    return Err(self.complain(shape, form));
                 }
-                code
+                self.case(&items)?
+            }
+            Some("match") => {
+                if items.len() < 2 {
+                    let shape = "match expects (match topic (pattern body ...) ...)";
+                    return Err(self.complain(shape, form));
+                }
+                self.matching(&items)?
             }
             Some("lambda") => {
                 let name = items.get(1).copied().filter(|&n| Self::is_symbol(n));

@@ -1,0 +1,35 @@
+; A handler inside a handler: the nearest one is asked, and it passes
+; outward by performing again. It stays when its continuation is resumed.
+(defun passing (thunk)
+    (handle thunk
+        (lambda (p k)
+            (if (< p 50) (resume k (+ p 1)) (resume k (perform p))))))
+(defun doubling (thunk)
+    (handle thunk (lambda (p k) (resume k (* p 2)))))
+
+(pprint (doubling (lambda ()
+    (passing (lambda ()
+        (list (perform 1) (perform 100) (perform 2) (perform 200)))))))
+
+; what a handler performs goes outward, not to itself
+(pprint (handle (lambda () (handle (lambda () (perform 1)) (lambda (p k) (perform (+ p 1)))))
+                (lambda (p k) (list :outer p))))
+
+; a resume inside another body: the continuation brings its own handler
+(define saved (handle (lambda () (list (perform 1) (perform 2))) (lambda (p k) (list p k))))
+(define second (resume (cadr saved) :a))
+(pprint second)
+(pprint (handle (lambda () (resume (cadr second) :b)) (lambda (p k) :not-this-one)))
+
+; the handler's value leaves every frame of the body behind
+(pprint (list 1 (handle (lambda () (list 2 (list 3 (perform 4)))) (lambda (p k) p)) 5))
+
+; three deep, each taking its own
+(defun only (mine tag thunk)
+    (handle thunk
+        (lambda (p k)
+            (if (== p mine) (resume k tag) (resume k (perform p))))))
+(pprint (only 1 :one (lambda ()
+    (only 2 :two (lambda ()
+        (only 3 :three (lambda ()
+            (list (perform 3) (perform 1) (perform 2)))))))))

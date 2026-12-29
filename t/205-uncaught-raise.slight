@@ -1,0 +1,4 @@
+(print "before")
+(defun check (n) (when (< n 0) (raise "negative")) n)
+(print (check 1))
+(print (check -1))

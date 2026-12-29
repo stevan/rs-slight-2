@@ -1,0 +1,49 @@
+(defun kind (x)
+    (match x
+        (0           :zero)
+        (2.5         :half)
+        ("s"         :string)
+        (#true       :yes)
+        (#false      :no)
+        (()          :empty)
+        (:tag        :tag)
+        ((:one a)    (list 1 a))
+        ((a b)       (list 2 a b))
+        ((a b ...r)  (list :more a b r))
+        (other       (list :other other))))
+(pprint (map kind (list 0 2.5 "s" #t #f () :tag (list :one 1) (list 1 2) (list 1 2 3 4) 7 (list 1) (cons 1 2))))
+
+; patterns nest, and _ binds nothing
+(pprint (match '(move (3 4) fast) ((:move (x y) _) (list x y))))
+(pprint (match '(1 (2 (3 4)) 5) ((a (b (c d)) e) (list e d c b a))))
+(pprint (match '(1 2 3) ((a b) :two) ((a b c) :three)))
+(pprint (match '(1 2) ((_ _) :pair)))
+
+; rest patterns take whatever is left
+(defun sum (numbers)
+    (match numbers
+        (()              0)
+        ((n ...others)   (+ n (sum others)))))
+(print (sum '(1 2 3 4)))
+(pprint (match (list 1) ((a ...r) r)))
+(pprint (match () ((a ...r) r) (_ :n)))
+(pprint (match (cons 1 2) ((a ...r) r)))
+(pprint (match (cons 1 2) ((a b) 1) (_ :n)))
+(pprint (match (list 1 2) ((...r) r)))
+(pprint (match 5 ((...r) r)))
+(pprint (match (list 1 2) ((a ..._) a)))
+(pprint (match (list :yield 1) ((:yield) :a) ((:yield v) v)))
+(pprint (match (list (list :a) 2) (((:a) v) v)))
+
+; a body is a sequence, and may be empty
+(pprint (match 1 (a (define b 2) (+ a b))))
+(pprint (match 1 (a (print "a is " a) a)))
+(pprint (match 1 (x)))
+; a name is bound for its clause and no longer
+(define x 10)
+(print (match 1 (x x)) " " x)
+(define f (match 5 (n (lambda () n))))
+(print (f))
+; only the symbol matters, and a local called match is a function
+(pprint ((lambda (match) (match 1)) list))
+(pprint (match 1 (nil nil)))

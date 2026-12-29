@@ -1,0 +1,5 @@
+2
+(error dead-continuation #<continuation>)
+dead-continuation
+202-resume-twice.slight: unhandled: (error dead-continuation #<continuation>)
+exit: 1

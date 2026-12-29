@@ -1,0 +1,6 @@
+(2 200 3 400)
+(outer 2)
+(2 #<continuation>)
+(a b)
+(1 4 5)
+(three one two)

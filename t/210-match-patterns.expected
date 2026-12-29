@@ -1,0 +1,23 @@
+(zero half string yes no empty tag (1 1) (2 1 2) (more 1 2 (3 4)) (other 7) (other (1)) (other (1 . 2)))
+(3 4)
+(5 4 3 2 1)
+three
+pair
+10
+()
+n
+2
+n
+(1 2)
+5
+1
+1
+2
+3
+a is 1
+1
+()
+1 10
+5
+(1)
+1

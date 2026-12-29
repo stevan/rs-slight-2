@@ -1,5 +1,5 @@
-; The standard library. A short name is an alias of the long one. %more?
-; asks whether a list has another item, and raises if it isn't a list.
+; The standard library. A short name is an alias of the long one. A list
+; function that finds neither an item nor the end raises as its last act.
 
 (defun inc (n) (+ n 1))
 (defun dec (n) (- n 1))
@@ -7,9 +7,10 @@
 (defun list (...items) items)
 
 (defun list/foldl (acc f items)
-    (if (%more? items)
-        (list/foldl (f acc (car items)) f (cdr items))
-        acc))
+    (cond
+        ((%pair? items) (list/foldl (f acc (car items)) f (cdr items)))
+        ((nil? items) acc)
+        (#true (%not-a-list items))))
 
 (defun list/sum (items) (list/foldl 0 + items))
 
@@ -20,21 +21,25 @@
     (list/foldl () (lambda (done x) (cons x done)) items))
 
 (defun list/append (front back)
-    (if (%more? front)
-        (cons (car front) (list/append (cdr front) back))
-        back))
+    (cond
+        ((%pair? front) (cons (car front) (list/append (cdr front) back)))
+        ((nil? front) back)
+        (#true (%not-a-list front))))
 
 (defun list/map (f items)
-    (if (%more? items)
-        (cons (f (car items)) (list/map f (cdr items)))
-        ()))
+    (cond
+        ((%pair? items) (cons (f (car items)) (list/map f (cdr items))))
+        ((nil? items) ())
+        (#true (%not-a-list items))))
 
 (defun list/filter (keep? items)
-    (if (%more? items)
-        (if (keep? (car items))
-            (cons (car items) (list/filter keep? (cdr items)))
-            (list/filter keep? (cdr items)))
-        ()))
+    (cond
+        ((%pair? items)
+            (if (keep? (car items))
+                (cons (car items) (list/filter keep? (cdr items)))
+                (list/filter keep? (cdr items))))
+        ((nil? items) ())
+        (#true (%not-a-list items))))
 
 ; Ends on `to`, or the first number past it.
 (defun list/range (from to step)
@@ -43,18 +48,26 @@
         (list to)))
 
 (defun list/take (n items)
-    (if (== n 0)
-        ()
-        (if (%more? items)
-            (cons (car items) (list/take (dec n) (cdr items)))
-            (%too-short n))))
+    (cond
+        ((== n 0) ())
+        ((%pair? items) (cons (car items) (list/take (dec n) (cdr items))))
+        ((nil? items) (%too-short n))
+        (#true (%not-a-list items))))
 
 (defun list/skip (n items)
-    (if (== n 0)
-        items
-        (if (%more? items)
-            (list/skip (dec n) (cdr items))
-            (%too-short n))))
+    (cond
+        ((== n 0) items)
+        ((%pair? items) (list/skip (dec n) (cdr items)))
+        ((nil? items) (%too-short n))
+        (#true (%not-a-list items))))
+
+; A handler that doesn't resume an error, and passes anything else outward.
+(defun try (thunk on-error)
+    (handle thunk
+        (lambda (effect k)
+            (match effect
+                (('error ..._) (on-error effect))
+                (_ (resume k (perform effect)))))))
 
 (define length list/length)
 (define reverse list/reverse)

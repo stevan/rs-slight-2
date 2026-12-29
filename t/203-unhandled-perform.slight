@@ -1,0 +1,5 @@
+; A perform nobody handles ends the program with its payload.
+(print "before")
+(handle (lambda () (handle (lambda () (perform :a)) (lambda (p k) (perform (list :b p)))))
+        (lambda (p k) (perform (list :c p))))
+(print "after")

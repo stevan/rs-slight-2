@@ -1,0 +1,2 @@
+(define a 1)
+(match 1 ((a (^a)) a))

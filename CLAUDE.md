@@ -13,10 +13,9 @@ are what that means, and the first rs-slight runs them all.
 ## Status
 
 **What a person can do with it now:** run programs of functions, lists,
-numbers and printing, `examples/sieve` among them.
+numbers, printing, handlers and `match`, `examples/scheduler` among them.
 
-**Next:** step 2, handlers and `match`. It gets `exceptions`, `generators`
-and `scheduler` running.
+**Next:** step 3, processes. It gets `ping-pong` and `ring` running.
 
 Keep this to a few lines. The account of a step is a row in
 `docs/COSTS.md`.

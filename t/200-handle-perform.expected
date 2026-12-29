@@ -1,0 +1,15 @@
+42
+(gave-up how-many)
+7
+(1 #<continuation>)
+(after 11)
+#<continuation>
+#<continuation> #t
+106
+4
+12
+3
+(10 20 30)
+#<builtin ctl/handle>
+#<builtin ctl/perform>
+#<builtin ctl/resume>

@@ -12,6 +12,8 @@ pub struct Builtin {
     pub arity: Option<usize>,
     /// No effect but its value, so the machine may run it early.
     pub pure: bool,
+    /// `UNBOUND`, which is no value, says it has set the machine's
+    /// registers itself.
     pub run: fn(&mut Machine, &[Word]) -> Result<Word, Fault>,
 }
 
@@ -47,22 +49,19 @@ builtins! {
         let rest = pair(m, rest)?[1];
         Ok(pair(m, rest)?[0])
     };
+    "handle" "ctl/handle" Some(2), false, |m, a| m.handle(a[0], a[1]).map(|()| Word::UNBOUND);
+    "perform" "ctl/perform" Some(1), false, |m, a| m.perform(a[0]).map(|()| Word::UNBOUND);
+    "resume" "ctl/resume" Some(2), false, |m, a| m.resume(a[0], a[1]).map(|()| Word::UNBOUND);
+    "raise" "err/raise" Some(1), false, |_, a| Err(Fault::new("raised", a[0]));
     "print" "io/print" None, false, print;
     "pprint" "io/pprint" Some(1), false, pprint;
     "concat" "str/concat" None, true, concat;
     "str/concat" "str/concat" None, true, concat;
     "str/join" "str/join" Some(2), true, join;
-    // For the Prelude: is there another item? It's an error if what's
-    // left is neither an item nor the end.
-    "%more?" "list/more?" Some(1), true, |m, a| {
-        if m.heap.is_pair(a[0]) {
-            Ok(Word::TRUE)
-        } else if a[0] == Word::NIL {
-            Ok(Word::FALSE)
-        } else {
-            Err(Fault::new("not-a-list", a[0]))
-        }
-    };
+    // For the Prelude, whose list functions raise as their last act, so that
+    // a value resumed with is the function's own.
+    "%pair?" "list/pair?" Some(1), true, |m, a| Ok(Word::boolean(m.heap.is_pair(a[0])));
+    "%not-a-list" "list/not-a-list" Some(1), false, |_, a| Err(Fault::new("not-a-list", a[0]));
     "%too-short" "list/too-short" Some(1), false, |_, a| Err(Fault::new("list-too-short", a[0]));
 }
 
@@ -137,7 +136,7 @@ fn compare(
 }
 
 /// By structure, with a list of what's left to compare (D7).
-fn equal(m: &Machine, x: Word, y: Word) -> bool {
+pub fn equal(m: &Machine, x: Word, y: Word) -> bool {
     use crate::heap::Kind;
     let mut left = Vec::new();
     let (mut x, mut y) = (x, y);

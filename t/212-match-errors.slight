@@ -1,0 +1,7 @@
+(pprint (try (lambda () (match 3 ((a b) 1))) (lambda (e) e)))
+(pprint (try (lambda () (match 1)) (lambda (e) e)))
+(pprint (try (lambda () (match (car 5) (x x))) (lambda (e) e)))
+(defun f (x) (match x ((a b) (list a b)) (1 :one)))
+(pprint (f (list 1 2)))
+(pprint (f 1))
+(pprint (f "three"))
