@@ -1,0 +1,2 @@
+043-syntax-definition.slight: define expects (define name value): (define 5 1)
+exit: 1

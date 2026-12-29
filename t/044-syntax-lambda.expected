@@ -1,0 +1,2 @@
+044-syntax-lambda.slight: a rest parameter must be named and come last: ...r
+exit: 1

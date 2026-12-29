@@ -1,0 +1,6 @@
+; 100,000 calls deep, none of them a tail call.
+(defun depth (n) (if (== n 0) 0 (+ 1 (depth (dec n)))))
+(print (depth 100000))
+; the library recurses too; short enough to run under `make stress`
+(define big (range 1 10000 1))
+(print (length big) " " (list/sum (map inc big)) " " (length (append big big)))

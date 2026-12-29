@@ -1,0 +1,9 @@
+; A list nested 100,000 deep is printed and compared without a limit.
+(defun nest (n inside) (if (== n 0) inside (nest (dec n) (list inside))))
+(print (nest 20 1))
+(define a (nest 100000 "x"))
+(define b (nest 100000 "x"))
+(define c (nest 100000 "y"))
+(print (eq? a b) (eq? a c) (eq? a (car a)))
+(print (eq? (concat a) (concat b)))
+(print (eq? (str/join "" (list a)) (concat b)))

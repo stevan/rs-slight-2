@@ -1,0 +1,2 @@
+(print "runs first")
+(if 1)

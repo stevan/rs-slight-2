@@ -1,0 +1,2 @@
+; With no arguments it is the empty list.
+(print @ARGV (length @ARGV))

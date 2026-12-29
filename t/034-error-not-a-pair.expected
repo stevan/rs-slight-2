@@ -1,0 +1,2 @@
+034-error-not-a-pair.slight: unhandled: (error not-a-pair ())
+exit: 1

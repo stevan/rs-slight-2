@@ -1,0 +1,13 @@
+; A function keeps the environment it was made in.
+(defun adder (n) (lambda (x) (+ x n)))
+(define add3 (adder 3))
+(define add4 (adder 4))
+(print (add3 4) " " (add4 4) " " ((adder 10) 1))
+(defun compose (f g) (lambda (x) (f (g x))))
+(print ((compose add3 add4) 0))
+(define adders (map adder (list 1 2 3)))
+(print (map (lambda (f) (f 100)) adders))
+(defun counter (n) (list n (lambda () (counter (inc n)))))
+(define one (counter 1))
+(define two ((cadr one)))
+(print (car one) (car two) (car ((cadr two))) (car ((cadr one))))

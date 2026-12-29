@@ -1,0 +1,12 @@
+(print (map inc (list 1 2 3)) (map inc ()))
+(print (filter (lambda (x) (> x 1)) (list 1 2 3)) (filter not ()))
+(print (list/foldl 0 + (list 1 2 3)) " " (list/foldl () (lambda (acc x) (cons x acc)) (list 1 2 3)))
+(print (list/sum (list 1 2 3)) " " (list/sum ()) " " (list/sum (list 0.5 0.25)))
+; each calls its function on the items in order
+(define xs (map (lambda (x) (print "map " x) x) (list 1 2 3)))
+(define ys (filter (lambda (x) (print "filter " x) x) (list 1 2 3)))
+(print (list/foldl 0 (lambda (a x) (print "fold " x) a) (list 1 2 3)))
+; a program's own name for a builtin doesn't change the library's
+(define + -)
+(define car (lambda (x) 99))
+(print (map inc (list 1 2)) " " (list/sum (list 1 2)) " " (+ 5 1))

@@ -1,0 +1,3 @@
+; A closure says so before its arguments are evaluated.
+(defun f (a b) a)
+(f (print 1) (print 2) (print 3))

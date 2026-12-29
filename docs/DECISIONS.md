@@ -60,3 +60,40 @@ by medium and small ones.** *(User, 29 December 2026: "use sub agents and
 smaller models (as a continuation of the experiment), the aim is to do it
 as cost/token efficiently as possible"; who does which is a default.)*
 `briefs/lead.md` has the rules, and `COSTS.md` the account.
+
+## The core (step 1)
+
+**D9. The limits' numbers.** *(Default)* A heap past 2^27 cells (1.2 GB of
+them) is `(error out-of-memory ())`, and a string past 2^28 bytes is
+`(error too-long ())`. Endless recursion reaches the first in a few
+seconds. Rejected: a setting for either, which no wanted program needs, and
+a smaller heap, which would cap real data.
+
+**D10. What no wanted program uses of the forms step 1 built.** *(Default,
+from D4)* A local `defun` can call itself but not one written after it, and
+a name used before the `let` that binds it isn't refused when loaded: both
+are `(error unbound name)` when run. No `apply`. Rejected: the first one's
+`IN` node and its check.
+
+**D11. An atom, and a pure builtin of atoms, is run without a step or a
+frame.** *(Default)* `(< n 2)` and `(- n 1)` are most of a small loop. One
+that fails is evaluated again the long way, so that step 2 finds the frames
+an error needs; only builtins with no effect are run early. Rejected:
+a frame for every argument, as `interpreter-layer-4-the-machine` has it.
+
+**D12. A builtin in the Prelude means the builtin.** *(Default)* The
+Prelude's code holds it, not the global, so `(define + -)` leaves `inc` and
+`map` alone, as in the first one. Its own two helpers, `%more?` and
+`%too-short`, are globals a program could see. Rejected: a second table of
+globals for the Prelude.
+
+**D13. The oracle's stack traces are cut off, not marked as differing.**
+*(Default)* `t/checks.py` drops the lines after `unhandled:`, so an
+uncaught error's test is still checked against the first one (D2, D5). It
+and `t/run.sh` now pass a test's `; args:` to the program. Rejected:
+`; differs: D5` and expected output written by hand.
+
+**D14. `fib` is `examples/fib.slight`, of 25.** *(Default)* It is a test
+like the others, and small enough to run under `make stress`; time a
+larger number by changing it in a copy. Rejected: a directory of
+benchmarks for one program.

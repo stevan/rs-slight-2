@@ -18,7 +18,7 @@ cd "$(dirname "$0")/.." || exit 2
 # A program runs where it is, so that an error names it as it was given.
 EXT=.slight
 build() {
-    printf '#!/bin/sh\ncd "%s" && exec "%s" "%s"\n' "$PWD/$(dirname "$1")" "${SLIGHT:-$PWD/target/release/slight}" "$(basename "$1")" >"$2" && chmod +x "$2"
+    printf '#!/bin/sh\ncd "%s" && exec "%s" "%s" "$@"\n' "$PWD/$(dirname "$1")" "${SLIGHT:-$PWD/target/release/slight}" "$(basename "$1")" >"$2" && chmod +x "$2"
 }
 
 # A test that runs longer than $TIMEOUT seconds is killed, and fails.

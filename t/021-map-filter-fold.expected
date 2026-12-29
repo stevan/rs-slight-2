@@ -1,0 +1,15 @@
+(2 3 4)()
+(2 3)()
+6 (3 2 1)
+6 0 0.75
+map 1
+map 2
+map 3
+filter 1
+filter 2
+filter 3
+fold 1
+fold 2
+fold 3
+0
+(2 3) 3 4

@@ -7,8 +7,8 @@ is one sub-agent's work, sized so that few of them have to read in.
 
 | Step | What | State |
 |---|---|---|
-| 1 | The core | next |
-| 2 | Handlers and `match` | outlined |
+| 1 | The core | built |
+| 2 | Handlers and `match` | next |
 | 3 | Processes | outlined |
 | 4 | Text, dictionaries and standard input | outlined |
 | 5 | Records and generic functions | outlined |

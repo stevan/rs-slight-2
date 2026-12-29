@@ -1,0 +1,17 @@
+; print writes text, pprint what a program would write.
+(print "a" 'b :c #t #f #true #false () (list 1 "two" 'three (list)))
+(print (cons 1 2) (cons 1 (cons 2 3)) (cons "a" "b"))
+(pprint (list 1 "two\n\t\r\e\"\\x" 'three () #t #f 1.5 "é"))
+(pprint "s")
+(pprint 'sym)
+(print "two\nlines\tand a \q")
+(print (list "two\n"))
+(print)
+(print (print "x"))
+(print ''a " " '(quote a b) " " '(a 'b) " " (car ''a))
+(print '(:x :y) " " ':z " " '(a (quote :c)) " " (quote (:x)) " " ::a " " :5)
+(print '(1 . 2) (car (cdr '(1 . 2))))
+(print"x"(list 1)2)
+(print '- '+ '. '1a) ; a comment
+(print "a;b
+c")

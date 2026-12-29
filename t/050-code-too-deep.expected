@@ -1,0 +1,5 @@
+400 deep
+400
+401 deep
+050-code-too-deep.slight: code nested more than 400 forms deep
+exit: 1

@@ -1,0 +1,3 @@
+before
+030-error-unbound.slight: unhandled: (error unbound missing)
+exit: 1

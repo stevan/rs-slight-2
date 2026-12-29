@@ -1,0 +1,12 @@
+; eq? goes by structure; == < and the rest take two of one kind.
+(print (eq? (list 1 "a") (list 1 "a")) (eq? 1 1.0) (eq? 1.5 1.5) (eq? :5 5))
+(print (eq? "a" 'a) (eq? () #f) (eq? (list 1) (list 1 2)) (eq? (cons 1 2) (cons 1 2)))
+(print (eq? car car) (eq? + -))
+(define f (lambda () 1))
+(print (eq? f f) (eq? (lambda () 1) (lambda () 1)))
+(define same (lambda () (lambda () 1)))
+(define each (lambda (x) (lambda () x)))
+(print (eq? (same) (same)) (eq? (each 1) (each 1)))
+(print (== 1 1.0) (== "a" "a") (== #t #t) (== 1 2))
+(print (< "apple" "banana") (< "é" "z") (> "b" "a") (< #f #t))
+(print (<= 2 2) (<= 3 2) (> 2.5 2) (< 2 2))

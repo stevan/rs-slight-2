@@ -1,0 +1,18 @@
+abc#t#f#t#f()(1 "two" three ())
+(1 . 2)(1 2 . 3)("a" . "b")
+(1 "two\n\t\r\e\"\\x" three () #t #f 1.5 "é")
+"s"
+sym
+two
+lines	and a q
+("two\n")
+
+x
+()
+(quote a) (quote a b) (a (quote b)) quote
+(x y) z (a (quote c)) ((quote x)) :a 5
+(1 . 2).
+x(1)2
+-+.1a
+a;b
+c

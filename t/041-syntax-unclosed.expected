@@ -1,0 +1,3 @@
+runs first
+041-syntax-unclosed.slight: unclosed '('
+exit: 1

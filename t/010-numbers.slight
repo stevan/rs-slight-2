@@ -1,0 +1,19 @@
+; One kind of number: whole and small is exact, the rest are floats.
+(print 42 " " -7 " " 3.14 " " 1.0 " " -0.0 " " 007)
+(print (+ 1 2) " " (- 1 2) " " (* -4 5) " " (inc 1.5) " " (dec 0))
+(print (+ 0.5 0.5) " " (+ 0.1 0.2) " " (* 0.1 0.00000001))
+; where they become floats
+(print (+ 1073741823 1) " " (- -1073741824 1) " " (* 46341 46341))
+(print (* 100000 100000) " " (* 123456789 987654321) " " (+ 9007199254740992 1))
+(print 100000000000000000000 " " 100000000000000000000.5 " " -2147483649)
+; and back
+(print (- (+ 1073741823 1) 1) " " (eq? (- (+ 1073741823 1) 1) 1073741823))
+; remainders take the sign of the first
+(print (% 7 3) " " (% -7 3) " " (% 7 -3) " " (% 7.5 2) " " (% -0.5 1))
+(print (% 10000000001 3) " " (% -1073741824 -1) " " (% -6 3))
+(print (% 5 0) " " (% 1.5 0))
+(define huge (* 100000000000000000000000000000000000000 100000000000000000000000000000000000000))
+(define more (* huge (* huge (* huge (* huge huge)))))
+(print more " " (- 0 more))
+(define nan (- more more))
+(print nan " " (== nan nan) " " (< nan 1) " " (eq? (- more more) (- more more)))

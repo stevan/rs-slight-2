@@ -1,0 +1,14 @@
+; A million turns, by every kind of tail position.
+(defun sum-to (n acc) (if (== n 0) acc (sum-to (dec n) (+ acc n))))
+(print (sum-to 1000000 0))
+(defun spin (n)
+    (cond
+        ((== n 0) :done)
+        (#true
+            (let m (dec n))
+            (when #t
+                (do (spin m))))))
+(print (spin 1000000))
+(defun even? (n) (if (== n 0) #t (odd? (dec n))))
+(defun odd? (n) (if (== n 0) #f (even? (dec n))))
+(print (even? 1000000))

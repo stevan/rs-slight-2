@@ -12,9 +12,11 @@ are what that means, and the first rs-slight runs them all.
 
 ## Status
 
-**What a person can do with it now:** nothing yet.
+**What a person can do with it now:** run programs of functions, lists,
+numbers and printing, `examples/sieve` among them.
 
-**Next:** step 1, the core. It gets `sieve` running.
+**Next:** step 2, handlers and `match`. It gets `exceptions`, `generators`
+and `scheduler` running.
 
 Keep this to a few lines. The account of a step is a row in
 `docs/COSTS.md`.

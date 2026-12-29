@@ -1,0 +1,2 @@
+036-error-not-comparable.slight: unhandled: (error not-comparable ((1) "a"))
+exit: 1

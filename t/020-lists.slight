@@ -1,0 +1,6 @@
+(define xs (cons 1 (list 2 3)))
+(print xs " " (car xs) " " (cdr xs) " " (cadr xs) " " (caddr xs))
+(print (length xs) " " (length ()) " " (reverse xs) " " (reverse ()))
+(print (append xs (list 4)) " " (append () ()) " " (append () xs) " " (append xs ()))
+(print (append (list 1) 2))
+(print (quote ()) '() (eq? xs '(1 2 3)))

@@ -1,0 +1,11 @@
+; Only #false and () are false.
+(print (if 0 :yes :no) (if "" :yes :no) (if () :yes :no) (if #f :yes :no))
+(print (if #f 1) (when #f 1) (cond (#f 2)) (cond) (cond (#t)) (cond (5)) (do))
+(print (not ()) (not 0) (not #f) (nil? ()) (nil? (list)) (nil? 0) (nil? #f))
+(defun sign (n)
+    (cond
+        ((< n 0) :negative)
+        ((== n 0) :zero)
+        (#true :positive)))
+(print (sign -5) " " (sign 0) " " (sign 5))
+(when (> 3 2) (print "first") (print "second"))
