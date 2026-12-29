@@ -17,3 +17,7 @@
   finished with every test passing. The tests weren't the gate; reading the
   report was. A lead's brief should say to read the decisions a step added,
   and what to do with one that breaks a rule.
+- **A reported break that couldn't happen.** A small model, told to own up to
+  decisions that break a rule, reported a memory leak from a loop that defines
+  a class each turn. The language refuses that program, and it had built the
+  refusal. Ask for the program that shows a break, not only the claim.

@@ -214,16 +214,16 @@ does: the replier goes to the back of the queue, and the asker after it.
 Rejected: a reply that doesn't yield, which would let the replier run on while
 the asker's answer waits.
 
-**D27. A class is a version of its name, and a version is kept for good. OPEN:
-this breaks CLAUDE.md's memory rule.** *(Default, as `records-limits` says.)* A
-definition with the same parent and slots gives the version there is; another
-is a new version. Records made before keep theirs, and a pattern for a class
-fits one only if its slots begin with the class's. The rule breaks for a program
-that defines a new class on every turn of a loop that runs for ever: the class
-table and the generic functions' caches grow. Nothing else grows. Rejected for
-now: freeing versions nothing holds, which needs the versions renumbered, since
-records name them by number. The lead decides whether this is accepted; it is
-reported at the top of the step's report.
+**D27. A class is a version of its name, and a version is kept for good.**
+*(Default, as `records-limits` says.)* A definition with the same parent and
+slots gives the version there is; another is a new version. Records made
+before keep theirs, and a pattern for a class fits one only if its slots begin
+with the class's. This breaks no memory rule: `defrecord` and `defgeneric`
+are refused inside a function, as in the first one, so a program has no more
+versions than its source has definitions. A `defmethod` in a loop replaces the
+method it made before (the lead ran two million turns at the memory of a
+thousand). Rejected: freeing versions nothing holds, which needs them
+renumbered, since records name them by number.
 
 **D28. Dispatch, and the errors the forms raise.** *(Default.)* Of the methods
 that apply, the order is CLOS's: nearer for the first argument, then the
