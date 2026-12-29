@@ -1,0 +1,43 @@
+; Generic functions: a method is chosen by the classes of its arguments,
+; the nearest first, and next-method calls the next one.
+(defrecord shape/any () (name))
+(defrecord shape/circle (shape/any) (r))
+(defrecord shape/rect (shape/any) (w h))
+(defrecord shape/square (shape/rect) ())
+
+(defgeneric shape/area (s))
+(defmethod shape/area ((c shape/circle)) (* 3 (rec/get c :r)))
+(defmethod shape/area ((b shape/rect)) (* (rec/get b :w) (rec/get b :h)))
+(print (shape/area (shape/rect "box" 2 3)))
+(print (shape/area (shape/square "tile" 4 4)))
+(print (map shape/area (list (shape/circle "dot" 2) (shape/rect "box" 2 3))))
+
+; A method for any value, the one for a shape, and one for a square that
+; adds to what the others say.
+(defgeneric describe (x))
+(defmethod describe (x) (list :a-thing))
+(defmethod describe ((s shape/any)) (cons (rec/get s :name) (next-method s)))
+(defmethod describe ((s shape/square)) (cons :square (next-method s)))
+(print (describe (shape/square "tile" 4 4)))
+(print (describe (shape/rect "box" 2 3)))
+(print (describe 42))
+(print (describe '(1 2)))
+
+; Two arguments decide: the first decides first.
+(defrecord a () ())
+(defrecord b (a) ())
+(defgeneric meet (x y))
+(defmethod meet ((x a) (y a)) (list :a-a))
+(defmethod meet ((x b) (y a)) (cons :b-a (next-method x y)))
+(defmethod meet ((x a) (y b)) (cons :a-b (next-method x y)))
+(print (meet (b) (b)))
+(print (meet (a) (b)))
+(print (meet (b) (a)))
+
+; A method for the built-in classes: list is cons and nil, function is
+; every kind of function.
+(defgeneric kind (x))
+(defmethod kind ((x list)) :list)
+(defmethod kind ((x function)) :function)
+(defmethod kind (x) :other)
+(print (map kind (list () (list 1) car (lambda (n) n) 7)))

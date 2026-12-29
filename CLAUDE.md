@@ -12,13 +12,12 @@ are what that means, and the first rs-slight runs them all.
 
 ## Status
 
-**What a person can do with it now:** run programs of functions, lists,
-numbers, text, dictionaries, standard input, handlers, `match` and processes
-that send each other messages, `examples/ring` and `examples/word-count`
-among them.
+**What a person can do with it now:** run every program in `examples/`:
+records and generic functions, handlers, processes that send and ask each
+other messages, text, dictionaries and standard input.
 
-**Next:** step 5, records and generic functions. It gets `shapes`, `expr`
-and `account` running.
+**Next:** step 6, the step back: a fresh agent writes ten programs and
+changes nothing (`workbench/method/PROCESS.md`).
 
 Keep this to a few lines. The account of a step is a row in
 `docs/COSTS.md`.

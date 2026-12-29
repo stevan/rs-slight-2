@@ -1,0 +1,18 @@
+; A class defined again is a new version: records made before it still read
+; by name, and the methods for the class still apply to them. A class in a
+; match has a namespace, as a list pattern would bind its name.
+(defrecord geo/point () (x y))
+(define p (geo/point 1 2))
+(defgeneric norm (q))
+(defmethod norm ((q geo/point)) (+ (rec/get q :x) (rec/get q :y)))
+(print (norm p))
+
+(defrecord geo/point () (x y z))
+(define r (geo/point 1 2 3))
+(print (norm r))
+(print (norm p))
+(print (rec/get p :y))
+(print (rec/with p :x 10))
+(print (match p ((geo/point x y z) :three) (_ :not-three)))
+(print (match r ((geo/point x y z) z)))
+(print (try (lambda () (match p ((geo/point x y) :two))) cadr))

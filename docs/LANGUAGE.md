@@ -140,6 +140,107 @@ not-a-pair
 `(ctl/dotimes from to f)` calls `f` with each number from `from` up to, and
 not with, `to`.
 
+`(proc/ask pid msg)` sends `msg` with an address added at its end, and waits
+for the answer, which the other process gives with `(proc/reply address
+value)`. If that process ends before it answers, or has ended already, the
+ask raises `(error ended pid)`.
+
+```slight
+(defun counter (n)
+    (let msg (proc/recv))
+    (case (car msg)
+        (:add (counter (+ n (cadr msg))))
+        (:get (proc/reply (cadr msg) n) (counter n))))
+
+(proc/run (lambda ()
+    (let c (proc/detach (fork (counter 0))))
+    (proc/send c (list :add 5))
+    (print (proc/ask c (list :get)))
+    (print (try (lambda () (proc/ask (fork 1) (list :hi))) cadr))))
+```
+
+```output
+5
+ended
+```
+
+## Records and generic functions
+
+`(defrecord name (parent) (slot ...))` defines a class, and calling the class
+with a value for each slot makes a record. A class has at most one parent,
+written `()` if it has none, and its slots come after the parent's. A record
+is never changed: `(rec/with r slot value ...)` gives another, and
+`(rec/get r slot)` reads one.
+
+```slight
+(defrecord shape/any () (name))
+(defrecord shape/rect (shape/any) (w h))
+(define b (shape/rect "box" 2 3))
+(print b)
+(print (rec/get b :h))
+(print (rec/with b :w 10))
+(print (rec/ancestors b))
+(print (type/class b))
+```
+
+```output
+#<shape/rect "box" 2 3>
+3
+#<shape/rect "box" 10 3>
+(shape/rect shape/any record any)
+shape/rect
+```
+
+`type/class` is a value's class: a record's, or `num`, `str`, `sym`, `cons`,
+`nil`, `lambda` and so on for the rest. A pattern takes a record apart with
+its class and one pattern for each slot, and the class must have a namespace,
+as `shape/rect` has: `(point x y)` is a list. A pattern for a class fits a
+record of any class that inherits from it, so the nearer class comes first.
+
+```slight
+(defrecord shape/any () (name))
+(defrecord shape/rect (shape/any) (w h))
+(print (match (shape/rect "box" 2 3)
+    ((shape/rect name w _) (list name w))
+    ((shape/any name) name)))
+```
+
+```output
+("box" 2)
+```
+
+`(defgeneric name (parameter ...))` makes a generic function, which chooses
+a method by the classes of its first one to four arguments, and
+`(defmethod name ((parameter class) parameter ...) body ...)` adds a method.
+A parameter written alone is of any class. Of the methods that apply, the
+nearest for the first argument is called, then the nearest for the second,
+and so on; `(next-method argument ...)` calls the next one, with the
+arguments given again. A call that no method fits is `(error no-method
+(name class ...))`, and `next-method` with no next is `(error no-next-method
+())`.
+
+```slight
+(defrecord shape/any () (name))
+(defrecord shape/rect (shape/any) (w h))
+(defrecord shape/square (shape/rect) ())
+
+(defgeneric describe (s))
+(defmethod describe (s)             (list :a-thing))
+(defmethod describe ((s shape/any)) (cons (rec/get s :name) (next-method s)))
+(defmethod describe ((s shape/square)) (cons :square (next-method s)))
+
+(print (describe (shape/square "tile" 4 4)))
+(print (describe 42))
+```
+
+```output
+(square "tile" a-thing)
+(a-thing)
+```
+
+`defrecord` and `defgeneric` are for the top level; a `defmethod` may be
+anywhere, but its generic function must be defined already.
+
 ## Builtins
 
 - Arithmetic, on two numbers: `+ - * %`. `inc` and `dec`.
@@ -158,6 +259,11 @@ not with, `to`.
   integers, symbols or booleans.
 - Standard input: `(io/read-line)` is the next line without its end, or `()`
   at the end. It holds every process while it waits.
+- Numbers: `math/PI`, and `(math/round x)`, which goes to the nearest whole
+  number and halves up, so `-2.5` is `-2`.
+- Records: `rec/define`, `rec/get`, `rec/with`, `rec/ancestors`, `type/class`,
+  and `gen/define`, `gen/add`, `gen/next`, which the forms above are written
+  with.
 - `(code/parse text)` reads the first form in `text` as data, unevaluated.
 - Output: `(print a b ...)` writes text and a newline; `(pprint x)` writes
   a value as a program would.

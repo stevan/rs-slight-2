@@ -10,7 +10,7 @@ use std::collections::{HashMap, VecDeque};
 
 use crate::machine::{Fault, Machine};
 use crate::printer;
-use crate::word::Word;
+use crate::word::{Tag, Word};
 
 /// A process's value, or the error that ended it.
 type Outcome = Result<Word, Word>;
@@ -47,6 +47,48 @@ enum Wait {
     Mail(Stack),
     /// For another to end.
     End(Stack),
+    /// For the answer to an ask, at this address.
+    Answer(Stack, u32),
+}
+
+/// An ask that is waiting for its answer: who asked, and whom.
+struct Ask {
+    asker: u64,
+    target: u64,
+}
+
+/// The addresses in use, by number. A number is given again once the
+/// collector finds no value holding its address, as a symbol's is (D21, D25):
+/// a reply needs the address, so none can reach a later ask.
+#[derive(Default)]
+pub(crate) struct Addresses {
+    in_use: Vec<bool>,
+    free: Vec<u32>,
+}
+
+impl Addresses {
+    fn make(&mut self) -> u32 {
+        let id = match self.free.pop() {
+            Some(id) => id,
+            None => {
+                self.in_use.push(false);
+                (self.in_use.len() - 1) as u32
+            }
+        };
+        self.in_use[id as usize] = true;
+        id
+    }
+
+    /// Frees each address in use that `reached` says nothing holds. Called
+    /// after a collection, with what it found.
+    pub fn free_unreachable(&mut self, reached: impl Fn(u32) -> bool) {
+        for (id, in_use) in self.in_use.iter_mut().enumerate() {
+            if *in_use && !reached(id as u32) {
+                *in_use = false;
+                self.free.push(id as u32);
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -70,6 +112,9 @@ pub struct Sched {
     current: u64,
     /// Process 1's result, once it has one.
     main: Option<Outcome>,
+    /// The asks not yet answered, by address. An address leaves this when its
+    /// answer comes or its asker or target ends.
+    asks: HashMap<u32, Ask>,
 }
 
 impl Sched {
@@ -91,7 +136,8 @@ impl Sched {
             .expect("the running process is alive")
     }
 
-    /// Every word the scheduler holds, for the collector.
+    /// Every word the scheduler holds, for the collector. An ask's address
+    /// is held while the ask waits.
     pub fn roots(&self) -> impl Iterator<Item = Word> + '_ {
         fn outcome(o: &Outcome) -> Word {
             match *o {
@@ -104,7 +150,7 @@ impl Sched {
         });
         let parked = self.procs.values().flat_map(|p| {
             let stack = match p.wait {
-                Wait::Mail(s) | Wait::End(s) => [s.k, s.segments],
+                Wait::Mail(s) | Wait::End(s) | Wait::Answer(s, _) => [s.k, s.segments],
                 Wait::No => [Word::NIL; 2],
             };
             stack
@@ -112,7 +158,11 @@ impl Sched {
                 .chain(p.mail.iter().copied())
                 .chain(p.unclaimed.values().map(outcome))
         });
-        queued.chain(parked).chain(self.main.iter().map(outcome))
+        let asking = self.asks.keys().map(|&a| Word::address(a));
+        queued
+            .chain(parked)
+            .chain(self.main.iter().map(outcome))
+            .chain(asking)
     }
 }
 
@@ -213,7 +263,7 @@ impl Machine<'_> {
         self.requeue(Ok(value))
     }
 
-    fn park(&mut self, wait: fn(Stack) -> Wait) -> Result<Word, Fault> {
+    fn park(&mut self, wait: impl FnOnce(Stack) -> Wait) -> Result<Word, Fault> {
         let stack = self.suspend();
         self.sched().running().wait = wait(stack);
         self.dispatch()?;
@@ -229,6 +279,7 @@ impl Machine<'_> {
             .procs
             .remove(&pid)
             .expect("the running process is alive");
+        self.forget_asks(pid);
         if let (Err(payload), true) = (outcome, process.joiners.is_empty()) {
             self.report(pid, payload);
         }
@@ -254,10 +305,43 @@ impl Machine<'_> {
         self.dispatch()
     }
 
+    /// The asks that `pid` made are dropped. Those it was waiting for are
+    /// over: each asker is raised with `(error ended pid)`.
+    fn forget_asks(&mut self, pid: u64) {
+        let sched = self.sched();
+        let addresses: Vec<u32> = sched
+            .asks
+            .iter()
+            .filter(|(_, ask)| ask.asker == pid || ask.target == pid)
+            .map(|(&address, _)| address)
+            .collect();
+        let mut waiting = Vec::new();
+        for address in addresses {
+            let ask = sched.asks.remove(&address).expect("listed above");
+            if ask.target != pid {
+                continue;
+            }
+            if let Some(asker) = sched.procs.get_mut(&ask.asker) {
+                if let Wait::Answer(stack, _) = std::mem::take(&mut asker.wait) {
+                    waiting.push((ask.asker, stack));
+                }
+            }
+        }
+        if waiting.is_empty() {
+            return;
+        }
+        let pid = self.pid(pid);
+        let payload = self.error("ended", pid);
+        let sched = self.sched();
+        for (asker, stack) in waiting {
+            sched.queue.push_back((asker, Next::Raise(stack, payload)));
+        }
+    }
+
     /// Says that a process failed with nobody joining it.
     fn report(&mut self, pid: u64, payload: Word) {
         let mut text = format!("process {pid} died: ");
-        printer::write(&mut text, &self.heap, &self.syms, payload);
+        printer::write(&mut text, &self.heap, &self.syms, &self.records, payload);
         self.line(&text);
     }
 
@@ -356,6 +440,89 @@ impl Machine<'_> {
         }
     }
 
+    /// Sends `message` with an address at its end, and waits for the answer
+    /// that `proc/reply` sends there. The target is raised as ended if it has
+    /// ended, or ends before it answers.
+    pub(crate) fn proc_ask(&mut self, target: Word, message: Word) -> Result<Word, Fault> {
+        if let Some(performed) = self.outside("proc/ask", &[target, message]) {
+            return performed;
+        }
+        let pid = self.as_pid(target)?;
+        if !self.sched().procs.contains_key(&pid) {
+            return Err(Fault::new("ended", target));
+        }
+        let address = self.addresses.make();
+        let letter = self.with_address(message, Word::address(address))?;
+        let sched = self.sched();
+        let asker = sched.current;
+        sched.asks.insert(address, Ask { asker, target: pid });
+        // The target is woken if it waits, and otherwise has the message
+        // queued; the asker waits, so it isn't queued behind it.
+        let receiver = sched.procs.get_mut(&pid).expect("checked above");
+        match receiver.wait {
+            Wait::Mail(stack) => {
+                receiver.wait = Wait::No;
+                sched.queue.push_back((pid, Next::Give(stack, letter)));
+            }
+            _ => receiver.mail.push_back(letter),
+        }
+        self.park(|stack| Wait::Answer(stack, address))?;
+        Ok(Word::UNBOUND)
+    }
+
+    /// The answer to an ask. The replier goes to the back of the queue, and
+    /// after it the asker, as for a send. An address nobody waits on drops it.
+    pub(crate) fn proc_reply(&mut self, address: Word, value: Word) -> Result<Word, Fault> {
+        if let Some(performed) = self.outside("proc/reply", &[address, value]) {
+            return performed;
+        }
+        let Tag::Address(id) = address.tag() else {
+            return Err(Fault::new("not-an-address", address));
+        };
+        let sched = self.sched();
+        let Some(ask) = sched.asks.remove(&id) else {
+            return self.later(Word::NIL);
+        };
+        let waiting = match sched.procs.get_mut(&ask.asker) {
+            Some(asker) => match asker.wait {
+                Wait::Answer(stack, at) if at == id => {
+                    asker.wait = Wait::No;
+                    Some(stack)
+                }
+                _ => None,
+            },
+            None => None,
+        };
+        let Some(stack) = waiting else {
+            return self.later(Word::NIL);
+        };
+        let replier = self.suspend();
+        let sched = self.sched();
+        let me = (sched.current, Next::Give(replier, Word::NIL));
+        sched.queue.extend([me, (ask.asker, Next::Give(stack, value))]);
+        self.dispatch()?;
+        Ok(Word::UNBOUND)
+    }
+
+    /// The message with `address` added at its end, as `proc/ask` sends it.
+    fn with_address(&mut self, message: Word, address: Word) -> Result<Word, Fault> {
+        let mut items = Vec::new();
+        let mut at = message;
+        while self.heap.is_pair(at) {
+            let [item, rest] = self.heap.get(at);
+            items.push(item);
+            at = rest;
+        }
+        if at != Word::NIL {
+            return Err(Fault::new("not-a-list", message));
+        }
+        let mut letter = self.heap.cons(address, Word::NIL);
+        for &item in items.iter().rev() {
+            letter = self.heap.cons(item, letter);
+        }
+        Ok(letter)
+    }
+
     pub(crate) fn proc_detach(&mut self, target: Word) -> Result<Word, Fault> {
         if let Some(performed) = self.outside("proc/detach", &[target]) {
             return performed;
@@ -380,7 +547,7 @@ impl Machine<'_> {
         }
         let pid = self.sched().current;
         let mut text = format!("process {pid} dropped a message nothing fits: ");
-        printer::write(&mut text, &self.heap, &self.syms, message);
+        printer::write(&mut text, &self.heap, &self.syms, &self.records, message);
         self.line(&text);
         Ok(Word::NIL)
     }

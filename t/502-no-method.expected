@@ -1,0 +1,6 @@
+4
+(no-method (shape/area str))
+arity
+(no-next-method ())
+wrong-number-of-classes
+(1 "two")

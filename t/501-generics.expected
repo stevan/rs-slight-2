@@ -1,0 +1,11 @@
+6
+16
+(6 6)
+(square "tile" a-thing)
+("box" a-thing)
+(a-thing)
+(a-thing)
+(b-a a-b a-a)
+(a-b a-a)
+(b-a a-a)
+(list list function function other)

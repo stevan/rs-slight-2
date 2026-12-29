@@ -1,0 +1,17 @@
+; A long run of asks and dispatches: each answer comes back to its asker.
+; The address is the message's last item, after the arguments.
+(defgeneric twice (x))
+(defmethod twice ((n num)) (* 2 n))
+(defun server (n)
+    (let msg (proc/recv))
+    (case (car msg)
+        (:twice (proc/reply (caddr msg) (twice (cadr msg))) (server (inc n)))
+        (:stop (proc/reply (cadr msg) n))))
+(proc/run (lambda ()
+    (let s (proc/detach (fork (server 0))))
+    (defun loop (i total)
+        (if (== i 20000)
+            total
+            (loop (inc i) (+ total (proc/ask s (list :twice i))))))
+    (print (loop 0 0))
+    (print (proc/ask s (list :stop)))))

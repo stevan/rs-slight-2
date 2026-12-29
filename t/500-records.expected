@@ -1,0 +1,18 @@
+#<shape/rect "box" 2 3>
+3
+#<shape/rect "box" 10 1>
+#<shape/rect "box" 2 3>
+#t
+#t
+(shape/rect shape/any record any)
+shape/rect
+sym
+("box" 2 3)
+box
+(2 3)
+a-rect
+not-a-record
+arity
+arity
+no-slot
+arity

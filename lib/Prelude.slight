@@ -4,6 +4,8 @@
 (defun inc (n) (+ n 1))
 (defun dec (n) (- n 1))
 
+(define math/PI 3.141592653589793)
+
 (defun list (...items) items)
 
 (defun list/foldl (acc f items)

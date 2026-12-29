@@ -1,0 +1,3 @@
+runs first
+506-syntax-records.slight: defrecord is for the top level: (defrecord a () (x))
+exit: 1

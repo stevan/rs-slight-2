@@ -4,6 +4,7 @@ mod builtins;
 mod heap;
 mod machine;
 mod printer;
+mod records;
 mod reader;
 mod resolver;
 mod sched;
@@ -83,8 +84,8 @@ impl<'o> Slight<'o> {
         let m = &mut self.machine;
         let mut reader = Reader::new(source);
         while let Some(form) = reader.read(&mut m.heap, &mut m.syms)? {
-            let code =
-                Resolver::new(&mut m.heap, &mut m.syms, &mut m.globals, prelude).top(form)?;
+            let code = Resolver::new(&mut m.heap, &mut m.syms, &mut m.globals, &m.records, prelude)
+                .top(form)?;
             m.heap.end_load();
             m.execute(code).map_err(|payload| unhandled(m, payload))?;
         }
@@ -94,6 +95,6 @@ impl<'o> Slight<'o> {
 
 fn unhandled(m: &mut Machine, payload: Word) -> String {
     let mut text = "unhandled: ".to_string();
-    printer::write(&mut text, &m.heap, &m.syms, payload);
+    printer::write(&mut text, &m.heap, &m.syms, &m.records, payload);
     text
 }

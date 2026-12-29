@@ -171,3 +171,28 @@ fn a_longer_loop_of_new_names_needs_no_more_names_or_heap() {
     assert_eq!(names(10_000), names(1_000_000));
 }
 
+
+#[test]
+fn a_loop_of_asks_and_generic_calls_needs_no_more_heap() {
+    // Each ask makes an address and a message, and each call finds its
+    // method through the cache: none of it may stay once it is answered.
+    let turns = |n: u32| {
+        let (out, result, bytes) = run(&format!(
+            "(defgeneric twice (x))
+             (defmethod twice ((n num)) (* 2 n))
+             (defun server ()
+                 (let msg (proc/recv))
+                 (proc/reply (caddr msg) (twice (cadr msg)))
+                 (server))
+             (proc/run (lambda ()
+                 (let s (proc/detach (fork (server))))
+                 (defun loop (i total)
+                     (if (== i {n}) total (loop (inc i) (+ total (proc/ask s (list :twice i))))))
+                 (print (loop 0 0))))"
+        ));
+        let expected = format!("{}\n", u64::from(n) * u64::from(n - 1));
+        assert_eq!((out.as_str(), result), (expected.as_str(), Ok(())));
+        bytes
+    };
+    assert_eq!(turns(1_000), turns(100_000));
+}

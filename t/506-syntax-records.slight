@@ -1,0 +1,4 @@
+; Records and generic functions are for the top level, and a method has a
+; class for each parameter the generic function has.
+(print "runs first")
+(defun make () (defrecord a () (x)))

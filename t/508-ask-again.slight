@@ -1,0 +1,14 @@
+; A reply to an address that has already been answered does nothing, and
+; each ask gets the answer to its own message.
+(defun echo (n)
+    (let msg (proc/recv))
+    (let to (cadr msg))
+    (proc/reply to n)
+    (proc/reply to :again)
+    (echo (inc n)))
+
+(proc/run (lambda ()
+    (let s (proc/detach (fork (echo 1))))
+    (print (proc/ask s (list :go)))
+    (print (proc/ask s (list :go)))
+    (print (proc/ask s (list :go)))))

@@ -15,6 +15,12 @@ const BUILTIN: u32 = 2;
 const VAR: u32 = 3;
 const GLOBAL: u32 = 4;
 const OP: u32 = 5;
+/// A class: the number of one of its versions (records.rs).
+const CLASS: u32 = 6;
+/// A generic function: its number.
+const GENERIC: u32 = 7;
+/// An address a process asks through: a number that is never used again.
+const ADDRESS: u32 = 8;
 
 const fn immediate(sub: u32, payload: u32) -> Word {
     Word((payload << 6) | (sub << 2) | 2)
@@ -33,6 +39,9 @@ pub enum Tag {
     Var(u32),
     Global(u32),
     Op(u32),
+    Class(u32),
+    Generic(u32),
+    Address(u32),
 }
 
 impl Word {
@@ -75,6 +84,15 @@ impl Word {
     pub fn op(code: u32) -> Word {
         immediate(OP, code)
     }
+    pub fn class(version: u32) -> Word {
+        immediate(CLASS, version)
+    }
+    pub fn generic(n: u32) -> Word {
+        immediate(GENERIC, n)
+    }
+    pub fn address(n: u32) -> Word {
+        immediate(ADDRESS, n)
+    }
 
     pub fn is_ref(self) -> bool {
         self.0 & 3 == 0
@@ -107,6 +125,9 @@ impl Word {
                 VAR => Tag::Var(payload),
                 GLOBAL => Tag::Global(payload),
                 OP => Tag::Op(payload),
+                CLASS => Tag::Class(payload),
+                GENERIC => Tag::Generic(payload),
+                ADDRESS => Tag::Address(payload),
                 _ => Tag::Special,
             }
         }

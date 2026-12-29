@@ -1,0 +1,17 @@
+; A call that no method fits is an error; next-method with no next method
+; is one too.
+(defgeneric shape/area (s))
+(defmethod shape/area ((n num)) n)
+(print (shape/area 4))
+(print (try (lambda () (shape/area "s")) cdr))
+(print (try (lambda () (shape/area)) cadr))
+
+(defgeneric f (x))
+(defmethod f ((x num)) (next-method x))
+(print (try (lambda () (f 1)) cdr))
+
+; A method takes as many classes as its generic function has parameters.
+(defgeneric g2 (a b))
+(print (try (lambda () (defmethod g2 ((x num)) x)) cadr))
+(defmethod g2 ((x num) y) (list x y))
+(print (g2 1 "two"))

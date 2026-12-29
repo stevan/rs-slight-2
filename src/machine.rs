@@ -12,8 +12,9 @@ use std::io::Write;
 
 use crate::builtins::{equal, BUILTINS};
 use crate::heap::{Heap, Kind};
+use crate::records::Records;
 use crate::resolver::{self, NAMED, REST};
-use crate::sched::{Sched, Stack};
+use crate::sched::{Addresses, Sched, Stack};
 use crate::symbols::{Globals, Symbols};
 use crate::word::{Tag, Word};
 
@@ -39,6 +40,8 @@ pub struct Machine<'o> {
     pub heap: Heap,
     pub syms: Symbols,
     pub globals: Globals,
+    /// Classes and generic functions (records.rs).
+    pub records: Records,
     pub out: &'o mut dyn Write,
     c: Word,
     e: Word,
@@ -52,14 +55,19 @@ pub struct Machine<'o> {
     /// Collect before every nth step (D6); 0 for only when needed.
     stress: u64,
     until_stress: u64,
+    /// The addresses processes ask through (sched.rs).
+    pub(crate) addresses: Addresses,
 }
 
 impl<'o> Machine<'o> {
     pub fn new(out: &'o mut dyn Write) -> Machine<'o> {
+        let mut syms = Symbols::default();
+        let records = Records::new(&mut syms);
         let mut machine = Machine {
             heap: Heap::new(),
-            syms: Symbols::default(),
+            syms,
             globals: Globals::default(),
+            records,
             out,
             c: Word::NIL,
             e: Word::NIL,
@@ -70,6 +78,7 @@ impl<'o> Machine<'o> {
             args: Vec::new(),
             stress: 0,
             until_stress: 0,
+            addresses: Addresses::default(),
         };
         for (i, builtin) in BUILTINS.iter().enumerate() {
             let name = machine.syms.intern(builtin.name);
@@ -89,10 +98,18 @@ impl<'o> Machine<'o> {
         let globals = self.globals.values.iter().copied();
         let processes = self.scheds.iter().flat_map(Sched::roots);
         let args = self.args.iter().copied();
-        self.heap
-            .collect(roots.into_iter().chain(globals).chain(processes).chain(args));
+        let records = self.records.roots();
+        self.heap.collect(
+            roots
+                .into_iter()
+                .chain(globals)
+                .chain(processes)
+                .chain(args)
+                .chain(records),
+        );
         let heap = &self.heap;
         self.syms.free_unreachable(|id| heap.symbol_live(id));
+        self.addresses.free_unreachable(|id| heap.address_live(id));
     }
 
     /// Runs one top-level form's code. An error is the payload that nothing
@@ -143,7 +160,7 @@ impl<'o> Machine<'o> {
         }
     }
 
-    fn error(&mut self, kind: &str, detail: Word) -> Word {
+    pub(crate) fn error(&mut self, kind: &str, detail: Word) -> Word {
         let error = self.syms.intern("error");
         let kind = self.syms.intern(kind);
         let detail = self.heap.cons(detail, Word::NIL);
@@ -330,6 +347,7 @@ impl<'o> Machine<'o> {
                 }
                 (None, _) => unreachable!("a variable"),
             },
+            Tag::Op(resolver::RECORD) => return self.fits_record(rest, value, env),
             _ => {
                 let [mut items, tail] = self.heap.get(rest);
                 let mut value = value;
@@ -351,6 +369,39 @@ impl<'o> Machine<'o> {
                 }
             }
         })
+    }
+
+    /// Whether `value` is a record of a class that fits the pattern's: its
+    /// class is looked up, and its arity checked, before the value is. The
+    /// pattern is `(class arity . list)`, as the resolver makes it.
+    fn fits_record(&mut self, pattern: Word, value: Word, env: &mut Word) -> Result<bool, Fault> {
+        let [class, rest] = self.heap.get(pattern);
+        let [arity, list] = self.heap.get(rest);
+        let Tag::Global(slot) = class.tag() else {
+            unreachable!("a record pattern names a global");
+        };
+        let class = self.globals.values[slot as usize];
+        if class == Word::UNBOUND {
+            return Err(Fault::new("unbound", self.globals.name(slot)));
+        }
+        let Tag::Class(wanted) = class.tag() else {
+            return Err(Fault::new("not-a-class", class));
+        };
+        let arity = arity.as_int().expect("an arity") as usize;
+        let (count, has_rest) = (arity >> 1, arity & 1 == 1);
+        let slots = self.records.versions[wanted as usize].slots.len();
+        if (has_rest && count > slots) || (!has_rest && count != slots) {
+            return Err(Fault::new("arity", class));
+        }
+        if self.heap.kind(value) != Some(Kind::Record) {
+            return Ok(false);
+        }
+        let theirs = self.heap.car(value).as_int().expect("a version") as usize;
+        if !self.records.is_a(theirs, wanted as usize) {
+            return Ok(false);
+        }
+        let values = self.heap.cdr(value);
+        self.fits(list, values, env)
     }
 
     pub(crate) fn give(&mut self, value: Word) {
@@ -659,7 +710,9 @@ impl<'o> Machine<'o> {
                     env
                 })
             }
-            None if matches!(callee.tag(), Tag::Builtin(_)) => Ok(Word::NIL),
+            None if matches!(callee.tag(), Tag::Builtin(_) | Tag::Class(_) | Tag::Generic(_)) => {
+                Ok(Word::NIL)
+            }
             _ => Err(Fault::new("not-callable", callee)),
         }
     }
@@ -696,25 +749,111 @@ impl<'o> Machine<'o> {
         self.apply(callee, acc)
     }
 
-    fn apply(&mut self, callee: Word, mut acc: Word) -> Result<(), Fault> {
-        if let Tag::Builtin(i) = callee.tag() {
-            let builtin = &BUILTINS[i as usize];
-            let mut args = std::mem::take(&mut self.args);
-            args.clear();
-            while acc != Word::NIL {
-                let [value, rest] = self.heap.get(acc);
-                self.heap.free(acc);
-                args.push(value);
-                acc = rest;
+    /// The values of an argument list, in order, whose cells are the call's
+    /// own and are freed.
+    fn drain(&mut self, mut acc: Word) -> Vec<Word> {
+        let mut args = Vec::new();
+        while acc != Word::NIL {
+            let [value, rest] = self.heap.get(acc);
+            self.heap.free(acc);
+            args.push(value);
+            acc = rest;
+        }
+        args.reverse();
+        args
+    }
+
+    /// A class called makes a record of its values.
+    fn construct(&mut self, class: Word, args: &[Word]) -> Result<(), Fault> {
+        let Tag::Class(version) = class.tag() else {
+            unreachable!("a class");
+        };
+        if args.len() != self.records.versions[version as usize].slots.len() {
+            return Err(Fault::new("arity", class));
+        }
+        let mut values = Word::NIL;
+        for &arg in args.iter().rev() {
+            values = self.heap.cons(arg, values);
+        }
+        let record = self.heap.alloc(Kind::Record, Word::int(version as i32), values);
+        self.give(record);
+        Ok(())
+    }
+
+    /// A generic function called calls the nearest method for its arguments,
+    /// with the methods after it as the first argument.
+    fn call_generic(&mut self, callee: Word, args: &[Word]) -> Result<(), Fault> {
+        let Tag::Generic(g) = callee.tag() else {
+            unreachable!("a generic function");
+        };
+        let g = g as usize;
+        let arity = self.records.generics[g].arity;
+        if args.len() < arity {
+            return Err(Fault::new("arity", callee));
+        }
+        let methods = self.records.applicable(&mut self.heap, g, args);
+        if !self.heap.is_pair(methods) {
+            let name = self.records.generics[g].name;
+            let classes: Vec<Word> = args[..arity]
+                .iter()
+                .map(|&a| self.records.class_name(&self.heap, a))
+                .collect();
+            let mut detail = Word::NIL;
+            for &class in classes.iter().rev() {
+                detail = self.heap.cons(class, detail);
             }
-            args.reverse();
-            let result = if builtin.arity.is_none_or(|n| n == args.len()) {
-                self.builtin(i, &args)
-            } else {
-                Err(Fault::new("arity", callee))
-            };
-            self.args = args;
-            return result;
+            let detail = self.heap.cons(name, detail);
+            return Err(Fault::new("no-method", detail));
+        }
+        let [method, rest] = self.heap.get(methods);
+        let mut call = vec![rest];
+        call.extend_from_slice(args);
+        self.invoke(method, &call)
+    }
+
+    /// `next-method`: the first of the methods after the current one, called
+    /// with the arguments given again.
+    pub(crate) fn next_method(&mut self, next: Word, args: &[Word]) -> Result<Word, Fault> {
+        if !self.heap.is_pair(next) {
+            return Err(Fault::new("no-next-method", Word::NIL));
+        }
+        let [method, rest] = self.heap.get(next);
+        let mut call = vec![rest];
+        call.extend_from_slice(args);
+        self.invoke(method, &call)?;
+        Ok(Word::UNBOUND)
+    }
+
+    fn apply(&mut self, callee: Word, mut acc: Word) -> Result<(), Fault> {
+        match callee.tag() {
+            Tag::Builtin(i) => {
+                let builtin = &BUILTINS[i as usize];
+                let mut args = std::mem::take(&mut self.args);
+                args.clear();
+                while acc != Word::NIL {
+                    let [value, rest] = self.heap.get(acc);
+                    self.heap.free(acc);
+                    args.push(value);
+                    acc = rest;
+                }
+                args.reverse();
+                let result = if builtin.arity.is_none_or(|n| n == args.len()) {
+                    self.builtin(i, &args)
+                } else {
+                    Err(Fault::new("arity", callee))
+                };
+                self.args = args;
+                return result;
+            }
+            Tag::Class(_) => {
+                let args = self.drain(acc);
+                return self.construct(callee, &args);
+            }
+            Tag::Generic(_) => {
+                let args = self.drain(acc);
+                return self.call_generic(callee, &args);
+            }
+            _ => {}
         }
         let [node, env] = self.heap.get(callee);
         let [info, body] = self.heap.get(node);

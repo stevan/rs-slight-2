@@ -184,3 +184,70 @@ the builtin itself. An odd key or value in `dict/with` is `(error no-match
 (x))` with the last argument, as the first one says. `code/parse` raises
 `syntax` with the reader's message. Dotted pairs are not read: no wanted
 program writes one.
+
+## Records and generic functions (step 5)
+
+**D24. A record is a cell of its own kind; a class, a generic function and an
+address are immediates.** *(Default)* A record is one `Record` cell: the
+number of its class's version, then its values as a list, as
+`records-layer-1` has it. It is the sixteenth kind, all the 4-bit mask holds.
+A class value, a generic function and an address are immediates with subtags
+6, 7 and 8, holding a version's number, a generic's, and an address's. Rejected:
+a kind for each (none would fit the mask), and a record as a dictionary with a
+class in it, which the reference counts at fifteen times the memory.
+
+**D25. Addresses are collected as symbols are (D21), and a reply to one nothing
+holds is dropped.** *(Default, from CLAUDE.md's memory rule.)* `proc/ask` makes
+an address in the scheduler's table, and an ask that waits holds its address
+as a root. The collector frees each address nothing reaches, and its number is
+given again. A reply needs the address, and a value that holds the address keeps
+its number, so a late reply cannot reach another ask. A reply to an address
+whose ask is over is dropped. Rejected: a counter that never repeats (a program
+that asks for ever would stop after 2^26 asks), reuse at once (a late reply
+could reach a new ask), a user-visible `proc/address` and `proc/read`, and
+`proc/send` to an address, which no wanted program uses (D4).
+
+**D26. `proc/ask` and `proc/reply` yield as a send does.** *(Default)* The
+message is queued for the target or handed to it at once, and the asker parks,
+so the target runs next. `proc/reply` gives `()` and yields as `proc/send`
+does: the replier goes to the back of the queue, and the asker after it.
+Rejected: a reply that doesn't yield, which would let the replier run on while
+the asker's answer waits.
+
+**D27. A class is a version of its name, and a version is kept for good. OPEN:
+this breaks CLAUDE.md's memory rule.** *(Default, as `records-limits` says.)* A
+definition with the same parent and slots gives the version there is; another
+is a new version. Records made before keep theirs, and a pattern for a class
+fits one only if its slots begin with the class's. The rule breaks for a program
+that defines a new class on every turn of a loop that runs for ever: the class
+table and the generic functions' caches grow. Nothing else grows. Rejected for
+now: freeing versions nothing holds, which needs the versions renumbered, since
+records name them by number. The lead decides whether this is accepted; it is
+reported at the top of the step's report.
+
+**D28. Dispatch, and the errors the forms raise.** *(Default.)* Of the methods
+that apply, the order is CLOS's: nearer for the first argument, then the
+second, and so on. A generic function chooses by one to four arguments
+(`generic-arity` otherwise). A method for a class not yet defined is
+`not-a-class`. A method with as many classes as its generic function has
+parameters is required: otherwise `wrong-number-of-classes`, which the
+reference names. A call that no method fits is `(no-method (name class ...))`,
+and `next-method` with no next is `(no-next-method ())`, as the first one
+names them. Defining a generic function again with the same arity keeps its
+methods; with another arity it starts over. The other errors are ours:
+`not-a-class`, `not-a-record`, `no-slot`, `not-a-symbol`, `not-a-generic`,
+`duplicate-slot`, `not-an-address`, `ended`. A rest parameter in `defgeneric` or
+`defmethod` is a syntax error: no wanted program has one (D4).
+
+**D29. What a class, a generic function and an address print as.** *(Default;
+the reference doesn't promise it.)* A class prints `#<class NAME>`, a generic
+function `#<generic NAME>`, an address `#<address>`. A record prints as the
+reference shows it. Rejected: printing a record as its slots by name, which
+would need the printer to call slight (`records-left-out`).
+
+**D30. `math/round` halves up, and `math/PI` is a constant of the Prelude.**
+*(Default; the oracle checks it: `(math/round -2.5)` is `-2`.)* `math/round` is
+`floor(x + 0.5)`. Rust's `round` gives `-3`, which the first one doesn't.
+`math/PI` is a `define` in the Prelude, so a program may redefine it.
+Rejected: a builtin that takes no arguments, where the wanted programs write
+`math/PI` with none.

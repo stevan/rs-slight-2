@@ -28,9 +28,12 @@ pub enum Kind {
     /// A node of a dictionary, which is `()` when empty: the entry is
     /// `(key . value)`, and the children `(left . right)`.
     Dict,
+    /// A record: the number of its class's version, then the list of its
+    /// values (records.rs).
+    Record,
 }
 
-const KINDS: [Kind; 15] = [
+const KINDS: [Kind; 16] = [
     Kind::Free,
     Kind::Pair,
     Kind::Closure,
@@ -46,6 +49,7 @@ const KINDS: [Kind; 15] = [
     Kind::Prompt,
     Kind::Cont,
     Kind::Dict,
+    Kind::Record,
 ];
 
 const KIND: u8 = 0x0f;
@@ -81,6 +85,8 @@ pub struct Heap {
     mark_stack: Vec<Word>,
     /// Bit n: symbol n is in something the last collection reached (D21).
     live_symbols: Vec<u64>,
+    /// Bit n: address n is, as symbols are (D25).
+    live_addresses: Vec<u64>,
 }
 
 impl Default for Heap {
@@ -106,6 +112,7 @@ impl Heap {
             collect_due: false,
             mark_stack: Vec::new(),
             live_symbols: Vec::new(),
+            live_addresses: Vec::new(),
         };
         heap.grow(START_CELLS);
         heap
@@ -284,24 +291,25 @@ impl Heap {
         self.added_in_step = 0;
     }
 
-    /// Notes a symbol that a word is, so the collector can free the names
-    /// nothing reached. Words that aren't references are only ever this or
-    /// a number, a boolean or a builtin.
+    /// Notes a symbol or an address that a word is, so the collector can free
+    /// the names and addresses nothing reached. Words that aren't references
+    /// are only ever these or a number, a boolean or a builtin.
     fn reach_word(&mut self, w: Word) {
-        if let Tag::Symbol(id) = w.tag() {
-            let word = id as usize / 64;
-            if self.live_symbols.len() <= word {
-                self.live_symbols.resize(word + 1, 0);
-            }
-            self.live_symbols[word] |= 1 << (id % 64);
+        match w.tag() {
+            Tag::Symbol(id) => set_bit(&mut self.live_symbols, id),
+            Tag::Address(id) => set_bit(&mut self.live_addresses, id),
+            _ => {}
         }
     }
 
     /// Whether the last collection reached the symbol with this id.
     pub fn symbol_live(&self, id: u32) -> bool {
-        self.live_symbols
-            .get(id as usize / 64)
-            .is_some_and(|bits| bits & (1 << (id % 64)) != 0)
+        is_set(&self.live_symbols, id)
+    }
+
+    /// Whether the last collection reached the address with this number.
+    pub fn address_live(&self, id: u32) -> bool {
+        is_set(&self.live_addresses, id)
     }
 
     fn mark(&mut self, root: Word) {
@@ -355,6 +363,7 @@ impl Heap {
 
     pub fn collect(&mut self, roots: impl Iterator<Item = Word>) {
         self.live_symbols.clear();
+        self.live_addresses.clear();
         for root in roots {
             self.mark(root);
         }
@@ -382,4 +391,17 @@ impl Heap {
         self.collect_due = false;
         self.free_at_step = self.free_count;
     }
+}
+
+fn set_bit(bits: &mut Vec<u64>, id: u32) {
+    let word = id as usize / 64;
+    if bits.len() <= word {
+        bits.resize(word + 1, 0);
+    }
+    bits[word] |= 1 << (id % 64);
+}
+
+fn is_set(bits: &[u64], id: u32) -> bool {
+    bits.get(id as usize / 64)
+        .is_some_and(|bits| bits & (1 << (id % 64)) != 0)
 }

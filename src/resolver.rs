@@ -5,6 +5,7 @@
 use crate::builtins::BUILTINS;
 use crate::heap::{Heap, Kind};
 use crate::printer;
+use crate::records::Records;
 use crate::symbols::{Globals, Symbols};
 use crate::word::{Tag, Word};
 
@@ -24,6 +25,15 @@ pub const BIND: u32 = 10;
 /// The pattern of the clause `recv` adds, whose "body" is
 /// `(proc/dead-letter recv)`: the global, and the list of the `recv` itself.
 pub const AGAIN: u32 = 11;
+/// A record's pattern: `(RECORD class arity . list)`, where the class is a
+/// global, the arity is twice the number of patterns plus one if a rest
+/// pattern follows them, and the list is a `LIST` pattern for the values.
+pub const RECORD: u32 = 12;
+
+/// The parameter that holds the methods after the current one. Its name has a
+/// space, so no program can write it, and `next-method` is a form only where
+/// it is in scope (records-the-three-forms).
+const NEXT: &str = "next method";
 
 /// In a lambda's first word, above its number of fixed parameters.
 pub const REST: i32 = 2;
@@ -36,10 +46,14 @@ pub struct Resolver<'a> {
     pub heap: &'a mut Heap,
     pub syms: &'a mut Symbols,
     pub globals: &'a mut Globals,
+    /// For what a message says of a value.
+    pub records: &'a Records,
     /// The Prelude means the builtins, whatever a program calls its own.
     pub prelude: bool,
     scope: Vec<Word>,
     depth: usize,
+    next: Word,
+    any: Word,
 }
 
 impl<'a> Resolver<'a> {
@@ -47,15 +61,21 @@ impl<'a> Resolver<'a> {
         heap: &'a mut Heap,
         syms: &'a mut Symbols,
         globals: &'a mut Globals,
+        records: &'a Records,
         prelude: bool,
     ) -> Self {
+        let next = syms.intern(NEXT);
+        let any = syms.intern("any");
         Resolver {
             heap,
             syms,
             globals,
+            records,
             prelude,
             scope: Vec::new(),
             depth: 0,
+            next,
+            any,
         }
     }
 
@@ -71,7 +91,7 @@ impl<'a> Resolver<'a> {
 
     fn complain(&self, what: &str, form: Word) -> String {
         let mut text = format!("{what}: ");
-        printer::write(&mut text, self.heap, self.syms, form);
+        printer::write(&mut text, self.heap, self.syms, self.records, form);
         text
     }
 
@@ -104,7 +124,10 @@ impl<'a> Resolver<'a> {
                     | "match"
                     | "fork"
                     | "recv"
-            )
+                    | "defrecord"
+                    | "defgeneric"
+                    | "defmethod"
+            ) || (*name == "next-method" && self.scope.contains(&self.next))
         })
     }
 
@@ -168,11 +191,137 @@ impl<'a> Resolver<'a> {
             }
             Some("define" | "let" | "defun") => {
                 let (name, value) = self.definition(form, false)?;
-                let slot = self.globals.slot(name);
-                let rest = self.code(Word::int(slot as i32), value);
-                Ok(self.code(Word::op(DEFINE), rest))
+                Ok(self.define_as(name, value))
             }
+            Some("defrecord") => self.record_definition(form),
+            Some("defgeneric") => self.generic_definition(form),
             _ => self.resolve(form),
+        }
+    }
+
+    /// A global set to a value, as `define` makes it.
+    fn define_as(&mut self, name: Word, value: Word) -> Word {
+        let slot = self.globals.slot(name);
+        let rest = self.code(Word::int(slot as i32), value);
+        self.code(Word::op(DEFINE), rest)
+    }
+
+    /// `(defrecord name (parent) (slot ...))` defines the class, and the name
+    /// is the class. The parent is `()` or a name.
+    fn record_definition(&mut self, form: Word) -> Result<Word, String> {
+        let shape = "defrecord expects (defrecord name (parent) (slot ...))";
+        let items = self.items(form);
+        if items.len() != 4 || !Self::is_symbol(items[1]) {
+            return Err(self.complain(shape, form));
+        }
+        let parents = self.list_of_names(items[2], form, shape)?;
+        if parents.len() > 1 {
+            return Err(self.complain(shape, form));
+        }
+        let slots = self.list_of_names(items[3], form, shape)?;
+        let parent = parents.first().copied().unwrap_or(Word::NIL);
+        let slots = if slots.is_empty() {
+            Word::NIL
+        } else {
+            let datum = self.keep(items[3]);
+            self.code(Word::op(QUOTE), datum)
+        };
+        let value = self.builtin_call("rec/define", &[items[1], parent, slots]);
+        Ok(self.define_as(items[1], value))
+    }
+
+    /// `(defgeneric name (parameter ...))`, with one to four parameters.
+    fn generic_definition(&mut self, form: Word) -> Result<Word, String> {
+        let shape = "defgeneric expects (defgeneric name (parameter ...))";
+        let items = self.items(form);
+        if items.len() != 3 || !Self::is_symbol(items[1]) {
+            return Err(self.complain(shape, form));
+        }
+        let params = self.list_of_names(items[2], form, shape)?;
+        if params.is_empty() || params.len() > 4 {
+            return Err(self.complain(shape, form));
+        }
+        let arity = Word::int(params.len() as i32);
+        let value = self.builtin_call("gen/define", &[items[1], arity]);
+        Ok(self.define_as(items[1], value))
+    }
+
+    /// The symbols in a list, which may be `()`.
+    fn list_of_names(&self, list: Word, form: Word, shape: &str) -> Result<Vec<Word>, String> {
+        if list != Word::NIL && !self.heap.is_pair(list) {
+            return Err(self.complain(shape, form));
+        }
+        let items = self.items(list);
+        if items.iter().any(|&i| !self.is_plain_name(i)) {
+            return Err(self.complain(shape, form));
+        }
+        Ok(items)
+    }
+
+    /// `(defmethod name ((parameter class) parameter ...) body ...)` adds a
+    /// method to a generic function. The method's function takes the methods
+    /// after it, then the parameters, so `next-method` is a call of
+    /// `gen/next` on the first of them.
+    fn method(&mut self, form: Word, items: &[Word]) -> Result<Word, String> {
+        let shape = "defmethod expects (defmethod name ((parameter class) parameter ...) body ...)";
+        if items.len() < 4 || !Self::is_symbol(items[1]) || !(items[2] == Word::NIL || self.heap.is_pair(items[2])) {
+            return Err(self.complain(shape, form));
+        }
+        let mut names = vec![self.next];
+        let mut classes = Vec::new();
+        for param in self.items(items[2]) {
+            if self.is_plain_name(param) {
+                names.push(param);
+                classes.push(self.any);
+                continue;
+            }
+            match self.items(param).as_slice() {
+                [name, class] if self.is_plain_name(*name) && Self::is_symbol(*class) => {
+                    names.push(*name);
+                    classes.push(*class);
+                }
+                _ => return Err(self.complain(shape, form)),
+            }
+        }
+        let params = self.heap_list(&names);
+        let function = self.lambda(None, params, &items[3..])?;
+        let classes = self.heap_list(&classes);
+        let datum = self.keep(classes);
+        let classes = self.code(Word::op(QUOTE), datum);
+        let generic = self.resolve(items[1])?;
+        Ok(self.builtin_call("gen/add", &[generic, classes, function]))
+    }
+
+    /// `(next-method a ...)` in a method calls the next one with them.
+    fn next_method(&mut self, items: &[Word]) -> Result<Word, String> {
+        let next = self.resolve(self.next)?;
+        let mut args = vec![next];
+        for &item in &items[1..] {
+            args.push(self.resolve(item)?);
+        }
+        Ok(self.builtin_call("gen/next", &args))
+    }
+
+    /// A list in the heap, for the parts of a form that are made here.
+    fn heap_list(&mut self, items: &[Word]) -> Word {
+        items
+            .iter()
+            .rev()
+            .fold(Word::NIL, |rest, &x| self.heap.cons(x, rest))
+    }
+
+    /// A symbol that names a parameter or slot: no rest marker, which only a
+    /// lambda's parameter list has.
+    fn is_plain_name(&self, w: Word) -> bool {
+        Self::is_symbol(w) && !self.syms.name(w).starts_with("...")
+    }
+
+    /// A name a class is: a symbol with a namespace, which a pattern takes as
+    /// a record and not as a list (records-records-in-match).
+    fn is_class(&self, w: Word) -> bool {
+        Self::is_symbol(w) && {
+            let name = self.syms.name(w);
+            name.contains('/') && !name.starts_with(['^', '.'])
         }
     }
 
@@ -457,6 +606,39 @@ impl<'a> Resolver<'a> {
             });
         }
         self.deeper()?;
+        let record = self.is_class(items[0]);
+        let (patterns, tail) = self.item_patterns(&items[usize::from(record)..], form, outer, asked)?;
+        self.depth -= 1;
+        if !record {
+            let patterns = self.list(&patterns);
+            let rest = self.code(patterns, tail);
+            return Ok(self.code(Word::op(LIST), rest));
+        }
+        // A record's values may have more after its patterns unless there's
+        // no rest pattern, which then must not be there (records-records-in-
+        // match): the stored pattern ends in ANY, which passes them over.
+        let has_rest = tail != Word::NIL;
+        let tail = if has_rest { tail } else { Word::op(ANY) };
+        let count = patterns.len() as i32;
+        let patterns = self.list(&patterns);
+        let values = self.code(patterns, tail);
+        let list = self.code(Word::op(LIST), values);
+        let arity = Word::int(2 * count + i32::from(has_rest));
+        let class = Word::global(self.globals.slot(items[0]));
+        let rest = self.code(arity, list);
+        let rest = self.code(class, rest);
+        Ok(self.code(Word::op(RECORD), rest))
+    }
+
+    /// The patterns of a list's items, and its rest pattern, which is `()`
+    /// if there is none.
+    fn item_patterns(
+        &mut self,
+        items: &[Word],
+        form: Word,
+        outer: usize,
+        asked: &mut Vec<Word>,
+    ) -> Result<(Vec<Word>, Word), String> {
         let mut patterns = Vec::with_capacity(items.len());
         let mut tail = Word::NIL;
         for (i, &item) in items.iter().enumerate() {
@@ -481,10 +663,7 @@ impl<'a> Resolver<'a> {
                 }
             };
         }
-        self.depth -= 1;
-        let patterns = self.list(&patterns);
-        let rest = self.code(patterns, tail);
-        Ok(self.code(Word::op(LIST), rest))
+        Ok((patterns, tail))
     }
 
     /// Tests tried in turn.
@@ -594,6 +773,12 @@ impl<'a> Resolver<'a> {
                 self.matching(&items)?
             }
             Some("fork") => self.fork(form, "%fork")?,
+            Some("defrecord" | "defgeneric") => {
+                let name = self.syms.name(items[0]).to_string();
+                return Err(self.complain(&format!("{name} is for the top level"), form));
+            }
+            Some("defmethod") => self.method(form, &items)?,
+            Some("next-method") => self.next_method(&items)?,
             Some("recv") => {
                 if items.len() < 2 {
                     let shape = "recv expects (recv (pattern body ...) ...)";

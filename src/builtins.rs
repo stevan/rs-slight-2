@@ -2,7 +2,7 @@
 
 use crate::machine::{Fault, Machine};
 use crate::printer;
-use crate::word::{Word, INT_MAX, INT_MIN};
+use crate::word::{Tag, Word, INT_MAX, INT_MIN};
 
 pub struct Builtin {
     pub name: &'static str,
@@ -90,6 +90,20 @@ builtins! {
     // Waits for a line, which holds every process while it does (plan step 4).
     "io/read-line" "io/read-line" Some(0), false, |m, _| read_line(m);
     "code/parse" "code/parse" Some(1), true, code_parse;
+    // Classes and records (records.rs). A class is defined by the resolver's
+    // forms, and `gen/next` is what `next-method` calls.
+    "rec/define" "rec/define" Some(3), false, rec_define;
+    "rec/get" "rec/get" Some(2), true, rec_get;
+    // Any odd number of arguments past the record: a slot name and a value, each.
+    "rec/with" "rec/with" None, true, rec_with;
+    "rec/ancestors" "rec/ancestors" Some(1), true, rec_ancestors;
+    "type/class" "type/class" Some(1), true, |m, a| Ok(m.records.class_name(&m.heap, a[0]));
+    "gen/define" "gen/define" Some(2), false, gen_define;
+    "gen/add" "gen/add" Some(3), false, gen_add;
+    "gen/next" "gen/next" None, false, gen_next;
+    "proc/ask" "proc/ask" Some(2), false, |m, a| m.proc_ask(a[0], a[1]);
+    "proc/reply" "proc/reply" Some(2), false, |m, a| m.proc_reply(a[0], a[1]);
+    "math/round" "math/round" Some(1), true, round;
 }
 
 fn number(m: &Machine, w: Word) -> Result<f64, Fault> {
@@ -184,6 +198,11 @@ pub fn equal(m: &Machine, x: Word, y: Word) -> bool {
                 }
                 Some(Kind::Str) if m.heap.text(x) == m.heap.text(y) => {}
                 Some(Kind::Float) if m.heap.as_number(x) == m.heap.as_number(y) => {}
+                // Records of one version, with values that are equal in turn.
+                Some(Kind::Record) if m.heap.car(x) == m.heap.car(y) => {
+                    (x, y) = (m.heap.cdr(x), m.heap.cdr(y));
+                    continue;
+                }
                 // Two closures of one lambda over one environment.
                 Some(Kind::Closure) if m.heap.get(x) == m.heap.get(y) => {}
                 _ => return false,
@@ -219,7 +238,7 @@ fn line(m: &mut Machine, mut text: String) -> Result<Word, Fault> {
 fn print(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
     let mut text = String::new();
     for &w in a {
-        if !printer::display(&mut text, &m.heap, &m.syms, w) {
+        if !printer::display(&mut text, &m.heap, &m.syms, &m.records, w) {
             return Err(too_long());
         }
     }
@@ -228,7 +247,7 @@ fn print(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
 
 fn pprint(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
     let mut text = String::new();
-    if !printer::write(&mut text, &m.heap, &m.syms, a[0]) {
+    if !printer::write(&mut text, &m.heap, &m.syms, &m.records, a[0]) {
         return Err(too_long());
     }
     line(m, text)
@@ -245,7 +264,7 @@ fn string(m: &mut Machine, text: &str) -> Result<Word, Fault> {
 fn concat(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
     let mut text = String::new();
     for &w in a {
-        if !printer::display(&mut text, &m.heap, &m.syms, w) {
+        if !printer::display(&mut text, &m.heap, &m.syms, &m.records, w) {
             return Err(too_long());
         }
     }
@@ -263,7 +282,7 @@ fn join(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
         if rest != a[1] {
             text.push_str(m.heap.text(a[0]));
         }
-        if !printer::display(&mut text, &m.heap, &m.syms, item) {
+        if !printer::display(&mut text, &m.heap, &m.syms, &m.records, item) {
             return Err(too_long());
         }
         rest = after;
@@ -372,7 +391,7 @@ fn format_num(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
         None => " ".to_string(),
     };
     let mut digits = String::new();
-    let _ = printer::display(&mut digits, &m.heap, &m.syms, a[0]);
+    let _ = printer::display(&mut digits, &m.heap, &m.syms, &m.records, a[0]);
     let fill: String = pad
         .chars()
         .cycle()
@@ -571,4 +590,163 @@ fn code_parse(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
             Err(Fault::new("syntax", detail))
         }
     }
+}
+
+/// Half up, as the first rs-slight rounds: -2.5 is -2.
+fn round(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let x = number(m, a[0])?;
+    Ok(m.heap.number((x + 0.5).floor(), false))
+}
+
+/// The record a value is, as its version: a record that is not one is an error.
+fn record_version(m: &Machine, w: Word) -> Result<usize, Fault> {
+    if m.heap.kind(w) == Some(crate::heap::Kind::Record) {
+        Ok(m.heap.car(w).as_int().expect("a version") as usize)
+    } else {
+        Err(Fault::new("not-a-record", w))
+    }
+}
+
+/// The position of a slot in a record's values.
+fn record_slot(m: &Machine, record: Word, name: Word) -> Result<usize, Fault> {
+    let version = record_version(m, record)?;
+    m.records
+        .slot_index(version, name)
+        .ok_or_else(|| Fault::new("no-slot", name))
+}
+
+/// The elements of a proper list, in order.
+fn list_items(m: &Machine, w: Word) -> Result<Vec<Word>, Fault> {
+    let mut items = Vec::new();
+    let mut at = w;
+    while m.heap.is_pair(at) {
+        let [item, rest] = m.heap.get(at);
+        items.push(item);
+        at = rest;
+    }
+    if at == Word::NIL {
+        Ok(items)
+    } else {
+        Err(Fault::new("not-a-list", w))
+    }
+}
+
+fn symbol(w: Word) -> Result<Word, Fault> {
+    match w.tag() {
+        Tag::Symbol(_) => Ok(w),
+        _ => Err(Fault::new("not-a-symbol", w)),
+    }
+}
+
+/// `(rec/define name parent slots)`: the class, a version of the name.
+fn rec_define(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let name = symbol(a[0])?;
+    let parent = if a[1] == Word::NIL {
+        None
+    } else {
+        let parent = symbol(a[1])?;
+        Some(m.records.latest(parent).ok_or_else(|| Fault::new("not-a-class", parent))?)
+    };
+    let own = list_items(m, a[2])?;
+    for &slot in &own {
+        symbol(slot)?;
+    }
+    let mut all = match parent {
+        Some(p) => m.records.versions[p].slots.clone(),
+        None => Vec::new(),
+    };
+    for &slot in &own {
+        if all.contains(&slot) {
+            return Err(Fault::new("duplicate-slot", slot));
+        }
+        all.push(slot);
+    }
+    let version = m.records.define_class(name, parent, &own);
+    Ok(Word::class(version as u32))
+}
+
+/// `(rec/get record slot)`.
+fn rec_get(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let index = record_slot(m, a[0], a[1])?;
+    let mut at = m.heap.cdr(a[0]);
+    for _ in 0..index {
+        at = m.heap.cdr(at);
+    }
+    Ok(m.heap.car(at))
+}
+
+/// `(rec/with record slot value ...)`: another record, which shares the
+/// values after the last one that changed.
+fn rec_with(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    if a.len() < 3 || a.len().is_multiple_of(2) {
+        return Err(arity_fault("rec/with"));
+    }
+    record_version(m, a[0])?;
+    let mut old = Vec::new();
+    let mut cells = Vec::new();
+    let mut at = m.heap.cdr(a[0]);
+    while m.heap.is_pair(at) {
+        cells.push(at);
+        old.push(m.heap.car(at));
+        at = m.heap.cdr(at);
+    }
+    let mut new = old.clone();
+    for pair in a[1..].chunks(2) {
+        let index = record_slot(m, a[0], pair[0])?;
+        new[index] = pair[1];
+    }
+    let Some(last) = (0..new.len()).rev().find(|&i| new[i] != old[i]) else {
+        return Ok(a[0]);
+    };
+    let mut rest = cells.get(last + 1).copied().unwrap_or(Word::NIL);
+    for i in (0..=last).rev() {
+        rest = m.heap.cons(new[i], rest);
+    }
+    Ok(m.heap.alloc(crate::heap::Kind::Record, m.heap.car(a[0]), rest))
+}
+
+/// `(rec/ancestors record)`: the classes it is, nearest first.
+fn rec_ancestors(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let version = record_version(m, a[0])?;
+    let names = &m.records.names;
+    let mut chain = m.records.versions[version].ancestors.clone();
+    chain.extend([names.record, names.any]);
+    Ok(chain.iter().rev().fold(Word::NIL, |rest, &x| m.heap.cons(x, rest)))
+}
+
+/// `(gen/define name n)`: a generic function that chooses by `n` arguments.
+fn gen_define(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let name = symbol(a[0])?;
+    let arity = match a[1].as_int() {
+        Some(n @ 1..=4) => n as usize,
+        _ => return Err(Fault::new("generic-arity", a[1])),
+    };
+    Ok(Word::generic(m.records.define_generic(name, arity) as u32))
+}
+
+/// `(gen/add generic (class ...) function)`: a method for those classes.
+fn gen_add(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let Tag::Generic(g) = a[0].tag() else {
+        return Err(Fault::new("not-a-generic", a[0]));
+    };
+    let classes = list_items(m, a[1])?;
+    if classes.len() != m.records.generics[g as usize].arity {
+        return Err(Fault::new("wrong-number-of-classes", a[1]));
+    }
+    for &class in &classes {
+        symbol(class)?;
+        if !m.records.is_class_name(class) {
+            return Err(Fault::new("not-a-class", class));
+        }
+    }
+    m.records.add_method(g as usize, classes, a[2]);
+    Ok(a[0])
+}
+
+/// `(gen/next next argument ...)`: what `next-method` calls.
+fn gen_next(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    if a.is_empty() {
+        return Err(arity_fault("gen/next"));
+    }
+    m.next_method(a[0], &a[1..])
 }

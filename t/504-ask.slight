@@ -1,0 +1,22 @@
+; proc/ask sends a message with an address at its end, and waits for the
+; answer that proc/reply sends there. The asker's other messages wait.
+(defun counter (n)
+    (let msg (proc/recv))
+    (case (car msg)
+        (:add (counter (+ n (cadr msg))))
+        (:get (proc/reply (cadr msg) n) (counter n))))
+
+(proc/run (lambda ()
+    (let c (proc/detach (fork (counter 0))))
+    (proc/send c (list :add 5))
+    (proc/send (proc/self) :something-else)
+    (print (list (proc/ask c (list :get)) (proc/recv)))))
+
+; A process that ends without answering: the asker is told, and so is one
+; that has ended already.
+(proc/run (lambda ()
+    (let quitter (proc/detach (fork 2)))
+    (print (try (lambda () (proc/ask quitter (list :hi))) (lambda (e) e)))
+    (let quick (fork 1))
+    (print (proc/join quick))
+    (print (try (lambda () (proc/ask quick (list :hi))) (lambda (e) e)))))
