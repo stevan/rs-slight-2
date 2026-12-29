@@ -1,0 +1,8 @@
+; Text that isn't one whole form is a syntax error, from the reader's message.
+(defun try-print (thunk)
+    (pprint (try thunk (lambda (e) e))))
+(proc/run (lambda ()
+    (try-print (lambda () (code/parse "(1 2")))
+    (try-print (lambda () (code/parse ")")))
+    (try-print (lambda () (code/parse "\"unterminated")))
+    (try-print (lambda () (code/parse 5)))))

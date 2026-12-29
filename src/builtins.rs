@@ -73,6 +73,23 @@ builtins! {
     "%pair?" "list/pair?" Some(1), true, |m, a| Ok(Word::boolean(m.heap.is_pair(a[0])));
     "%not-a-list" "list/not-a-list" Some(1), false, |_, a| Err(Fault::new("not-a-list", a[0]));
     "%too-short" "list/too-short" Some(1), false, |_, a| Err(Fault::new("list-too-short", a[0]));
+    "str/len" "str/len" Some(1), true, |m, a| str_len(m, a);
+    "str/sub" "str/sub" Some(3), true, str_sub;
+    "str/split" "str/split" Some(2), true, str_split;
+    "str/index-of" "str/index-of" Some(2), true, str_index_of;
+    "str/lc" "str/lc" Some(1), true, str_lc;
+    "str/to-sym" "str/to-sym" Some(1), true, str_to_sym;
+    // Two or three arguments, which a fixed arity can't say: see `format_num`.
+    "str/format-num" "str/format-num" None, true, format_num;
+    "dict/get" "dict/get" Some(3), true, dict_get;
+    "dict/put" "dict/put" Some(3), true, dict_put;
+    "dict/has?" "dict/has?" Some(2), true, dict_has;
+    "dict/keys" "dict/keys" Some(1), true, dict_keys;
+    // One or more: a dictionary, then any number of key and value pairs.
+    "dict/with" "dict/with" None, true, dict_with;
+    // Waits for a line, which holds every process while it does (plan step 4).
+    "io/read-line" "io/read-line" Some(0), false, |m, _| read_line(m);
+    "code/parse" "code/parse" Some(1), true, code_parse;
 }
 
 fn number(m: &Machine, w: Word) -> Result<f64, Fault> {
@@ -255,4 +272,303 @@ fn join(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
         return Err(Fault::new("not-a-list", a[1]));
     }
     string(m, &text)
+}
+
+/// The text of a string, or `not-a-string`.
+fn text<'a>(m: &'a Machine, w: Word) -> Result<&'a str, Fault> {
+    if m.heap.kind(w) == Some(crate::heap::Kind::Str) {
+        Ok(m.heap.text(w))
+    } else {
+        Err(Fault::new("not-a-string", w))
+    }
+}
+
+/// A position, a width or a count: a whole number from 0 up, or `not-an-index`.
+fn index(m: &Machine, w: Word) -> Result<usize, Fault> {
+    match m.heap.as_number(w) {
+        Some(n) if n.fract() == 0.0 && (0.0..=INT_MAX as f64).contains(&n) => Ok(n as usize),
+        _ => Err(Fault::new("not-an-index", w)),
+    }
+}
+
+/// For a builtin whose arity isn't a single number, so the machine can't say.
+fn arity_fault(name: &str) -> Fault {
+    let i = BUILTINS
+        .iter()
+        .position(|b| b.name == name)
+        .expect("a builtin of this name");
+    Fault::new("arity", Word::builtin(i as u32))
+}
+
+/// Characters, not bytes: a position is a character's index.
+fn str_len(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    Ok(Word::int(text(m, a[0])?.chars().count() as i32))
+}
+
+/// Clamped to the text; the bounds may come in either order.
+fn str_sub(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let s = text(m, a[0])?;
+    let (x, y) = (index(m, a[1])?, index(m, a[2])?);
+    let (lo, hi) = (x.min(y), x.max(y));
+    let at = |n: usize| s.char_indices().nth(n).map_or(s.len(), |(i, _)| i);
+    let piece = s[at(lo)..at(hi)].to_string();
+    string(m, &piece)
+}
+
+/// Empty text has no pieces at all, whatever the separator.
+fn str_split(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let s = text(m, a[0])?.to_string();
+    let sep = text(m, a[1])?.to_string();
+    if s.is_empty() {
+        return Ok(Word::NIL);
+    }
+    let pieces: Vec<String> = if sep.is_empty() {
+        s.chars().map(String::from).collect()
+    } else {
+        s.split(sep.as_str()).map(String::from).collect()
+    };
+    let mut words = Vec::with_capacity(pieces.len());
+    for piece in &pieces {
+        words.push(string(m, piece)?);
+    }
+    Ok(words
+        .into_iter()
+        .rev()
+        .fold(Word::NIL, |rest, w| m.heap.cons(w, rest)))
+}
+
+/// The character index of the first match, or -1.
+fn str_index_of(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let (s, needle) = (text(m, a[0])?, text(m, a[1])?);
+    Ok(Word::int(match s.find(needle) {
+        Some(i) => s[..i].chars().count() as i32,
+        None => -1,
+    }))
+}
+
+fn str_lc(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let lower = text(m, a[0])?.to_lowercase();
+    string(m, &lower)
+}
+
+/// Symbols are never collected, so this can grow without end: see DECISIONS.md.
+fn str_to_sym(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let name = text(m, a[0])?.to_string();
+    Ok(m.syms.intern(&name))
+}
+
+/// `(str/format-num n width)`, padded on the left with the characters of
+/// `pad` (a space by default), repeated as far as they go.
+fn format_num(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    if !(2..=3).contains(&a.len()) {
+        return Err(arity_fault("str/format-num"));
+    }
+    if m.heap.as_number(a[0]).is_none() {
+        return Err(Fault::new("not-a-number", a[0]));
+    }
+    let width = index(m, a[1])?;
+    let pad = match a.get(2) {
+        Some(&w) => text(m, w)?.to_string(),
+        None => " ".to_string(),
+    };
+    let mut digits = String::new();
+    let _ = printer::display(&mut digits, &m.heap, &m.syms, a[0]);
+    let fill: String = pad
+        .chars()
+        .cycle()
+        .take(width.saturating_sub(digits.chars().count()))
+        .collect();
+    string(m, &(fill + &digits))
+}
+
+/// A dictionary is `()`, or a node of a treap: each node's entry is
+/// `(key . value)` and its children `(left . right)`. The order is the
+/// keys' bits, and the priority is a bijection of those bits, so an update
+/// rebuilds only the path to where it lands and shares the rest (D20).
+fn dict_of(m: &Machine, w: Word) -> Result<Word, Fault> {
+    if w == Word::NIL || m.heap.kind(w) == Some(crate::heap::Kind::Dict) {
+        Ok(w)
+    } else {
+        Err(Fault::new("not-a-dict", w))
+    }
+}
+
+/// An integer, a symbol or a boolean.
+fn key(w: Word) -> Result<Word, Fault> {
+    let symbol = matches!(w.tag(), crate::word::Tag::Symbol(_));
+    if !w.is_ref() && (symbol || w.as_int().is_some() || w == Word::TRUE || w == Word::FALSE) {
+        Ok(w)
+    } else {
+        Err(Fault::new("not-a-key", w))
+    }
+}
+
+fn entry_key(m: &Machine, node: Word) -> Word {
+    m.heap.car(m.heap.car(node))
+}
+
+fn children(m: &Machine, node: Word) -> (Word, Word) {
+    let pair = m.heap.cdr(node);
+    (m.heap.car(pair), m.heap.cdr(pair))
+}
+
+fn node(m: &mut Machine, entry: Word, left: Word, right: Word) -> Word {
+    let children = m.heap.cons(left, right);
+    m.heap.alloc(crate::heap::Kind::Dict, entry, children)
+}
+
+fn priority(key: Word) -> u32 {
+    let mut x = key.0.wrapping_add(0x9e37_79b9);
+    x = (x ^ (x >> 16)).wrapping_mul(0x85eb_ca6b);
+    x = (x ^ (x >> 13)).wrapping_mul(0xc2b2_ae35);
+    x ^ (x >> 16)
+}
+
+fn lookup(m: &Machine, mut d: Word, key: Word) -> Option<Word> {
+    while d != Word::NIL {
+        let entry = m.heap.car(d);
+        let k = m.heap.car(entry);
+        if k == key {
+            return Some(m.heap.cdr(entry));
+        }
+        let (left, right) = children(m, d);
+        d = if key.0 < k.0 { left } else { right };
+    }
+    None
+}
+
+/// The nodes below `key` and the nodes above it. `key`'s own is dropped.
+fn split(m: &mut Machine, d: Word, key: Word) -> (Word, Word) {
+    if d == Word::NIL {
+        return (Word::NIL, Word::NIL);
+    }
+    let entry = m.heap.car(d);
+    let k = m.heap.car(entry);
+    let (left, right) = children(m, d);
+    if k == key {
+        (left, right)
+    } else if key.0 < k.0 {
+        let (low, mid) = split(m, left, key);
+        (low, node(m, entry, mid, right))
+    } else {
+        let (mid, high) = split(m, right, key);
+        (node(m, entry, left, mid), high)
+    }
+}
+
+/// Joins two dictionaries, every key of `a` below every key of `b`.
+fn merge(m: &mut Machine, a: Word, b: Word) -> Word {
+    if a == Word::NIL {
+        return b;
+    }
+    if b == Word::NIL {
+        return a;
+    }
+    if priority(entry_key(m, a)) > priority(entry_key(m, b)) {
+        let (left, right) = children(m, a);
+        let rest = merge(m, right, b);
+        let entry = m.heap.car(a);
+        node(m, entry, left, rest)
+    } else {
+        let (left, right) = children(m, b);
+        let rest = merge(m, a, left);
+        let entry = m.heap.car(b);
+        node(m, entry, rest, right)
+    }
+}
+
+fn insert(m: &mut Machine, d: Word, key: Word, value: Word) -> Word {
+    let (low, high) = split(m, d, key);
+    let entry = m.heap.cons(key, value);
+    let single = node(m, entry, Word::NIL, Word::NIL);
+    let joined = merge(m, low, single);
+    merge(m, joined, high)
+}
+
+fn dict_get(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let d = dict_of(m, a[0])?;
+    let k = key(a[1])?;
+    Ok(lookup(m, d, k).unwrap_or(a[2]))
+}
+
+fn dict_put(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let d = dict_of(m, a[0])?;
+    let k = key(a[1])?;
+    Ok(insert(m, d, k, a[2]))
+}
+
+fn dict_has(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let d = dict_of(m, a[0])?;
+    let k = key(a[1])?;
+    Ok(Word::boolean(lookup(m, d, k).is_some()))
+}
+
+fn in_order(m: &Machine, d: Word, keys: &mut Vec<Word>) {
+    if d == Word::NIL {
+        return;
+    }
+    let (left, right) = children(m, d);
+    in_order(m, left, keys);
+    keys.push(entry_key(m, d));
+    in_order(m, right, keys);
+}
+
+fn dict_keys(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let d = dict_of(m, a[0])?;
+    let mut keys = Vec::new();
+    in_order(m, d, &mut keys);
+    Ok(keys
+        .into_iter()
+        .rev()
+        .fold(Word::NIL, |rest, k| m.heap.cons(k, rest)))
+}
+
+/// `(dict/with d k v ...)`. An odd last argument is `no-match`, with it.
+fn dict_with(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    if a.is_empty() {
+        return Err(arity_fault("dict/with"));
+    }
+    let mut d = dict_of(m, a[0])?;
+    let mut rest = &a[1..];
+    while let [k, v, tail @ ..] = rest {
+        let k = key(*k)?;
+        d = insert(m, d, k, *v);
+        rest = tail;
+    }
+    if let [odd] = rest {
+        let left = m.heap.cons(*odd, Word::NIL);
+        return Err(Fault::new("no-match", left));
+    }
+    Ok(d)
+}
+
+/// The next line of standard input without its end, or `()` at the end.
+fn read_line(m: &mut Machine) -> Result<Word, Fault> {
+    let mut line = String::new();
+    match std::io::stdin().read_line(&mut line) {
+        Ok(0) => Ok(Word::NIL),
+        Ok(_) => {
+            if line.ends_with('\n') {
+                line.pop();
+                if line.ends_with('\r') {
+                    line.pop();
+                }
+            }
+            string(m, &line)
+        }
+        Err(_) => Err(Fault::new("io", Word::NIL)),
+    }
+}
+
+/// One form, read as data and not run. Text with no form is `()`.
+fn code_parse(m: &mut Machine, a: &[Word]) -> Result<Word, Fault> {
+    let src = text(m, a[0])?.to_string();
+    match crate::reader::Reader::new(&src).read(&mut m.heap, &mut m.syms) {
+        Ok(Some(w)) => Ok(w),
+        Ok(None) => Ok(Word::NIL),
+        Err(message) => {
+            let detail = string(m, &message)?;
+            Err(Fault::new("syntax", detail))
+        }
+    }
 }

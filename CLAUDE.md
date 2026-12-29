@@ -13,11 +13,12 @@ are what that means, and the first rs-slight runs them all.
 ## Status
 
 **What a person can do with it now:** run programs of functions, lists,
-numbers, printing, handlers, `match` and processes that send each other
-messages, `examples/ring` among them.
+numbers, text, dictionaries, standard input, handlers, `match` and processes
+that send each other messages, `examples/ring` and `examples/word-count`
+among them.
 
-**Next:** step 4, text, dictionaries and standard input. It gets
-`word-count` and `transfers` running.
+**Next:** step 5, records and generic functions. It gets `shapes`, `expr`
+and `account` running.
 
 Keep this to a few lines. The account of a step is a row in
 `docs/COSTS.md`.

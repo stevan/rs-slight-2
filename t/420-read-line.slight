@@ -1,0 +1,6 @@
+; Standard input a line at a time: the line ends are taken off, an empty
+; line is "", and a last line with no end is still a line.
+(defun each ()
+    (let line (io/read-line))
+    (if (nil? line) (print "end") (do (pprint line) (each))))
+(proc/run each)

@@ -10,8 +10,8 @@ is one sub-agent's work, sized so that few of them have to read in.
 | 1 | The core | built |
 | 2 | Handlers and `match` | built |
 | 3 | Processes | built |
-| 4 | Text, dictionaries and standard input | next |
-| 5 | Records and generic functions | outlined |
+| 4 | Text, dictionaries and standard input | built |
+| 5 | Records and generic functions | next |
 | 6 | Step back | outlined |
 
 A state is **built**, **begun**, **proposed**, **next** or **outlined**.

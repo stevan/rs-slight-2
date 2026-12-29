@@ -54,6 +54,7 @@ pub fn write(out: &mut String, heap: &Heap, syms: &Symbols, value: Word) -> bool
                     let _ = write!(out, "{}", heap.as_number(value).unwrap_or(0.0));
                 }
                 Some(Kind::Cont) => out.push_str("#<continuation>"),
+                Some(Kind::Dict) => out.push_str("#<dict>"),
                 _ => out.push_str("#<lambda>"),
             },
             Tag::Symbol(_) => out.push_str(syms.name(value)),

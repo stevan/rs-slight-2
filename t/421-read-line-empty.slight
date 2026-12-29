@@ -1,0 +1,4 @@
+; With no standard input at all, the first read is the end.
+(proc/run (lambda ()
+    (pprint (io/read-line))
+    (pprint (io/read-line))))

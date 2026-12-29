@@ -1,0 +1,9 @@
+; Text read as one form: numbers, symbols, lists and strings come back as
+; data, unevaluated, and only the first form is read.
+(proc/run (lambda ()
+    (pprint (list (code/parse "42") (code/parse "-5") (code/parse "2.5") (code/parse "99999999")))
+    (pprint (list (code/parse "abc") (code/parse "a b") (code/parse "x.y") (code/parse "%")))
+    (pprint (list (code/parse "\"hi\"") (code/parse "#t") (code/parse "#f")))
+    (pprint (list (code/parse "(1 \"two\" (3))") (code/parse "()") (code/parse "'a") (code/parse ":a")))
+    (pprint (list (code/parse "") (code/parse "   ") (code/parse ";c\n7")))
+    (pprint (code/parse "(+ 1 2)"))))

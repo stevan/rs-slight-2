@@ -1,0 +1,12 @@
+; A large dictionary, built one update at a time in a loop: every key
+; is still there at the end, and the counts agree.
+(defun fill (d i)
+    (if (== i 10000) d (fill (dict/put d i (* i i)) (inc i))))
+(defun check (d i total)
+    (if (== i 10000) total
+        (check d (inc i) (+ total (dict/get d i -1)))))
+(proc/run (lambda ()
+    (define d (fill () 0))
+    (print (length (dict/keys d)) " " (dict/get d 9999 0) " " (dict/get d 10000 :none))
+    (print (dict/get d 0 :none) " " (dict/get d 4321 0))
+    (print (check d 0 0))))

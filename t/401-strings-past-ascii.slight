@@ -1,0 +1,11 @@
+; Strings count characters, not bytes: an é is one character, and the
+; case of letters past ASCII changes too.
+(proc/run (lambda ()
+    (print (str/len "naïve") " " (str/len "überénaïve") " " (str/len "日本語"))
+    (print (str/sub "héllo" 1 3) " " (str/sub "héllo" 1 2) " " (str/sub "日本語" 1 3))
+    (pprint (str/split "héllo" ""))
+    (pprint (str/split "é,ü" ","))
+    (print (str/index-of "héllo" "é") " " (str/index-of "héllo" "lo") " " (str/index-of "日本語" "語"))
+    (pprint (str/lc "ÀBC É"))
+    (print (str/format-num 7 4 "é") "|" (str/format-num 5 3 "日"))
+    (print (str/to-sym "héllo") " " (eq? (str/to-sym "é") (str/to-sym "é")))))

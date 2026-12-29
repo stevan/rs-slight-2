@@ -1,0 +1,8 @@
+; An update gives a new dictionary, and the old one is still there.
+(proc/run (lambda ()
+    (define base (dict/with () 1 :x 2 :y))
+    (define more (dict/put (dict/put base 3 :z) 1 :changed))
+    (define less (dict/put base 2 :gone))
+    (print (dict/get base 1 0) " " (dict/has? base 3) " " (length (dict/keys base)))
+    (print (dict/get more 1 0) " " (dict/get more 3 0) " " (length (dict/keys more)))
+    (print (dict/get less 2 0) " " (dict/get base 2 0) " " (dict/has? less 3))))

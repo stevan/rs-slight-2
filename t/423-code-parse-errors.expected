@@ -1,0 +1,4 @@
+(error syntax "unclosed '('")
+(error syntax "unexpected ')' at byte 0")
+(error syntax "unterminated string")
+(error not-a-string 5)

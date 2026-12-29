@@ -25,9 +25,12 @@ pub enum Kind {
     Prompt,
     /// A continuation: its handler and frames. Not a frame.
     Cont,
+    /// A node of a dictionary, which is `()` when empty: the entry is
+    /// `(key . value)`, and the children `(left . right)`.
+    Dict,
 }
 
-const KINDS: [Kind; 14] = [
+const KINDS: [Kind; 15] = [
     Kind::Free,
     Kind::Pair,
     Kind::Closure,
@@ -42,6 +45,7 @@ const KINDS: [Kind; 14] = [
     Kind::Match,
     Kind::Prompt,
     Kind::Cont,
+    Kind::Dict,
 ];
 
 const KIND: u8 = 0x0f;

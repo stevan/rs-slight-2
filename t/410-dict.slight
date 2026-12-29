@@ -1,0 +1,13 @@
+; Dictionaries: keys of each kind, defaults, replacement and the bulk form.
+(proc/run (lambda ()
+    (define d (dict/put (dict/put () :a 1) :b 2))
+    (print (dict/get d :a :none) " " (dict/get d :z :none) " " (dict/has? d :b) " " (dict/has? d :z))
+    (define e (dict/put d :a 10))
+    (print (dict/get e :a 0) " " (dict/get d :a 0))
+    (define n (dict/with () -7 "minus" 0 "zero" #t "yes" #f "no"))
+    (pprint (list (dict/get n -7 #f) (dict/get n 0 #f) (dict/get n #t #f) (dict/get n #f #f)))
+    (print (length (dict/keys n)) " " (dict/get n 1 "absent"))
+    (print (length (dict/keys ())) " " (dict/has? () 0) " " (dict/get () 0 "none"))
+    (print (dict/get (dict/with () 1 :one) 1 0)
+        " " (list/sum (dict/keys (dict/with () 1 1 2 2 3 3))))
+    (print (dict/get (dict/put () 1 "first") 1 0))))

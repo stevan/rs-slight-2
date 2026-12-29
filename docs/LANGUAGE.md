@@ -150,7 +150,15 @@ not with, `to`.
   functions are also `list/map` and so on. `(range from to step)` ends on
   `to`, or on the first number past it.
 - Text: `concat` (or `str/concat`) joins any values as text;
-  `(str/join sep items)`.
+  `(str/join sep items)`. `str/len`, `str/sub` (from, to; clamped),
+  `str/split`, `str/index-of` (-1 if absent), `str/lc`, `str/to-sym`,
+  `(str/format-num n width [pad])`. Characters, not bytes, count.
+- Dictionaries: `()` is empty. `(dict/put d k v)`, `(dict/get d k default)`,
+  `(dict/has? d k)`, `(dict/keys d)`, `(dict/with d k v ...)`. Keys are
+  integers, symbols or booleans.
+- Standard input: `(io/read-line)` is the next line without its end, or `()`
+  at the end. It holds every process while it waits.
+- `(code/parse text)` reads the first form in `text` as data, unevaluated.
 - Output: `(print a b ...)` writes text and a newline; `(pprint x)` writes
   a value as a program would.
 - `@ARGV` is the list of the program's arguments, those that read as
@@ -167,6 +175,15 @@ not with, `to`.
 4, 9, 25
 23
 ("a" b (7 11))
+```
+
+```slight
+(define d (dict/with () :a 1 :b 2))
+(print (dict/get d :a 0) " " (dict/get d :z 0) " " (str/format-num (str/len "héllo") 3 "0"))
+```
+
+```output
+1 0 005
 ```
 
 ## Errors

@@ -138,3 +138,39 @@ timers and joining several. `proc/run` takes one argument. `proc/ask` and
 `proc/reply` are step 5's. A process that dies says `process N died:
 PAYLOAD` on stdout without the first one's trace, which `t/checks.py` drops
 from the oracle's output as D13 does.
+
+## Text, dictionaries and standard input (step 4)
+
+**D20. A dictionary is a treap in the heap.** *(Default)* `()` is the empty
+dictionary, as the reference says, and a node is one heap cell of the one new
+kind, `Dict`: its first word is the entry `(key . value)`, its second the
+children `(left . right)`. Order is by the key's bits, and priority is a
+bijection of those bits, so no two keys tie and an update rebuilds only the
+path it touches. Rejected: a sorted list (linear lookup), and a HAMT (more
+code than the wanted programs need). Keys are checked as integers, symbols
+or booleans. `dict/keys` comes in bit order, which the reference doesn't
+promise; `word-count` sorts its own output. Printed as `#<dict>`, which the
+reference doesn't say.
+
+**D21. `str/to-sym` interns, and symbols are never collected (open).** *(Default,
+against CLAUDE.md's memory rule)* `transfers` and `word-count` need `str/to-sym`
+for their keys, and no wanted program can change to avoid it. So symbols stay
+as the reader makes them, in one table that only grows, and a program that
+reads endless distinct words piles them up. A fix would mark the symbols
+that heap cells, globals and registers hold and reuse the rest, which is a
+step of its own. Rejected: strings as keys, which the reference doesn't allow.
+
+**D22. `io/read-line` holds every process while it waits.** *(Default, from
+the plan's step 4)* It is a plain read on standard input inside the builtin,
+so no other process runs until a line comes or the input ends. The reference
+says the call waits without stopping others; that needs the scheduler to park
+the caller and resume it, which this step doesn't build. A line loses its `\n`
+and any `\r` before it; the last line needs no end; `()` is the end.
+
+**D23. Arity, and the errors' details.** *(Default)* `str/format-num` takes two
+or three arguments and `dict/with` one or more; a builtin's arity is one
+number, so both are `None` and check their own count, raising `arity` with
+the builtin itself. An odd key or value in `dict/with` is `(error no-match
+(x))` with the last argument, as the first one says. `code/parse` raises
+`syntax` with the reader's message. Dotted pairs are not read: no wanted
+program writes one.
