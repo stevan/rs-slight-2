@@ -12,7 +12,7 @@ is one sub-agent's work, sized so that few of them have to read in.
 | 3 | Processes | built |
 | 4 | Text, dictionaries and standard input | built |
 | 5 | Records and generic functions | built |
-| 6 | Step back | next |
+| 6 | Step back | built |
 
 A state is **built**, **begun**, **proposed**, **next** or **outlined**.
 

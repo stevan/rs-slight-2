@@ -72,7 +72,9 @@ a smaller heap, which would cap real data.
 **D10. What no wanted program uses of the forms step 1 built.** *(Default,
 from D4; kept by the user, 29 December 2026: "Keep both differences")* A local `defun` can call itself but not one written after it, and
 a name used before the `let` that binds it isn't refused when loaded: both
-are `(error unbound name)` when run. No `apply`. Rejected: the first one's
+are `(error unbound name)` when run, unless a global has that name, which is
+then used without a word. (The step 6 review found that. The user approved
+this knowing only of the error.) No `apply`. Rejected: the first one's
 `IN` node and its check.
 
 **D11. An atom, and a pure builtin of atoms, is run without a step or a
@@ -214,16 +216,18 @@ does: the replier goes to the back of the queue, and the asker after it.
 Rejected: a reply that doesn't yield, which would let the replier run on while
 the asker's answer waits.
 
-**D27. A class is a version of its name, and a version is kept for good.**
-*(Default, as `records-limits` says.)* A definition with the same parent and
-slots gives the version there is; another is a new version. Records made
-before keep theirs, and a pattern for a class fits one only if its slots begin
-with the class's. This breaks no memory rule: `defrecord` and `defgeneric`
-are refused inside a function, as in the first one, so a program has no more
-versions than its source has definitions. A `defmethod` in a loop replaces the
-method it made before (the lead ran two million turns at the memory of a
-thousand). Rejected: freeing versions nothing holds, which needs them
-renumbered, since records name them by number.
+**D27. A class is a version of its name, and a version is kept for good. OPEN:
+this breaks CLAUDE.md's memory rule.** *(Default, as `records-limits` says.)*
+A definition with the same parent and slots gives the version there is; another
+is a new version. Records made before keep theirs, and a pattern for a class
+fits one only if its slots begin with the class's. The forms `defrecord` and
+`defgeneric` are refused inside a function, but the functions under them,
+`rec/define` and `gen/define`, aren't, and a loop can call them. `rec/define`
+with new slots on every turn grows here as in the first one (292 MB after a
+million, and 13 s where the first takes 1.6). `gen/define` of one name with two
+arities in turn grows here (86 MB after a million) and not in the first (13).
+Rejected for now: freeing versions nothing holds, which needs them renumbered,
+since records name them by number.
 
 **D28. Dispatch, and the errors the forms raise.** *(Default.)* Of the methods
 that apply, the order is CLOS's: nearer for the first argument, then the

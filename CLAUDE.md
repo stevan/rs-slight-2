@@ -16,8 +16,8 @@ are what that means, and the first rs-slight runs them all.
 records and generic functions, handlers, processes that send and ask each
 other messages, text, dictionaries and standard input.
 
-**Next:** step 6, the step back: a fresh agent writes ten programs and
-changes nothing (`workbench/method/PROCESS.md`).
+**Next:** the plan is done. `docs/COSTS.md` ends with what the step back
+found: four bugs and a list of missing names.
 
 Keep this to a few lines. The account of a step is a row in
 `docs/COSTS.md`.

@@ -17,7 +17,22 @@
   finished with every test passing. The tests weren't the gate; reading the
   report was. A lead's brief should say to read the decisions a step added,
   and what to do with one that breaks a rule.
-- **A reported break that couldn't happen.** A small model, told to own up to
-  decisions that break a rule, reported a memory leak from a loop that defines
-  a class each turn. The language refuses that program, and it had built the
-  refusal. Ask for the program that shows a break, not only the claim.
+- **A lead that dismissed a real leak.** A builder reported that defining
+  classes in a loop grows for ever. The lead tried the form, saw it refused
+  inside a function, and marked the report wrong. The function under the form
+  is callable, and it does grow; the stepping-back agent found it. A claim of
+  a break should come with its program, and a lead shouldn't overrule one
+  from a single way of triggering it.
+- **A person approved a behaviour that was described wrongly.** A decision
+  said a case stops with an error. It does, unless a global has the same name,
+  and then it silently runs the wrong function. Run the program before asking
+  the person to approve what it does.
+- **Wanted programs from one source are too narrow.** All eleven ran, and
+  then 3 of 16 ordinary programs ran as written: `and`, `or`, `/`, `>=` and
+  `nth` weren't in any of the eleven. The stepping-back review is what showed
+  it, and a plan could ask for it halfway.
+- **Sub-agents get CLAUDE.md as the session began.** The reviewer reported the
+  status as never updated. It had been, five times.
+- **A small model wasn't clearly cheaper.** Counting every request, the two
+  Haiku steps were 8.7 and 16.6 million tokens and the Sonnet ones 3.9 to
+  5.8. The Agent tool's figure hides it.
