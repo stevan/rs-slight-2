@@ -6,6 +6,7 @@ mod machine;
 mod printer;
 mod reader;
 mod resolver;
+mod sched;
 mod symbols;
 mod word;
 
@@ -33,11 +34,15 @@ impl<'o> Slight<'o> {
         slight
     }
 
-    /// Sets `@ARGV`.
+    /// Sets `@ARGV`. An argument that reads as a number is one, as in the
+    /// first rs-slight.
     pub fn args(&mut self, args: &[String]) {
         let m = &mut self.machine;
         let list = args.iter().rev().fold(Word::NIL, |rest, arg| {
-            let arg = m.heap.string(arg, false);
+            let arg = match arg.parse::<f64>() {
+                Ok(x) => m.heap.number(x, false),
+                Err(_) => m.heap.string(arg, false),
+            };
             m.heap.cons(arg, rest)
         });
         let name = m.syms.intern("@ARGV");

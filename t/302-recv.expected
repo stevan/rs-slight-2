@@ -1,0 +1,13 @@
+process 2 dropped a message nothing fits: "a \"string\""
+process 2 dropped a message nothing fits: (1 "s" k)
+15
+process 1 dropped a message nothing fits: 1
+(got 5)
+(1 2 3)
+(other odd)
+process 1 dropped a message nothing fits: noise
+process 1 dropped a message nothing fits: noise
+process 1 dropped a message nothing fits: noise
+heard
+kept 1
+two

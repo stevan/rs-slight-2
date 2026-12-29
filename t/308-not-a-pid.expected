@@ -1,0 +1,13 @@
+(error no-process 99)
+(error no-process 0)
+(error not-a-pid -1)
+(error not-a-pid 1.5)
+(error not-a-pid "x")
+(error not-a-pid "x")
+(error join-self 1)
+process 2 died: (error not-a-pid ())
+(error not-a-pid ())
+process 1 died: (error not-callable 5)
+process 1 died: (error not-callable 5)
+308-not-a-pid.slight: unhandled: (error not-callable 5)
+exit: 1

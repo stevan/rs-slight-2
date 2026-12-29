@@ -1,0 +1,21 @@
+; a mistake with a pid: joining and detaching raise it where it's made
+(defun show (thunk) (pprint (try thunk (lambda (e) e))))
+
+(proc/run (lambda ()
+    (show (lambda () (proc/join 99)))
+    (show (lambda () (proc/join 0)))
+    (show (lambda () (proc/join -1)))
+    (show (lambda () (proc/join 1.5)))
+    (show (lambda () (proc/join "x")))
+    (show (lambda () (proc/detach "x")))
+    (show (lambda () (proc/join (proc/self))))))
+
+; sending to what isn't a pid ends the sender, which no try catches
+(pprint (proc/run (lambda ()
+    (let a (fork (try (lambda () (proc/send () 1)) (lambda (e) :caught))
+                 (print "not reached")))
+    (proc/send (proc/self) 1)
+    (proc/recv)
+    (try (lambda () (proc/join a)) (lambda (e) e)))))
+
+(proc/run (lambda () (proc/run 5)))

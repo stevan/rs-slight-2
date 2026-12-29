@@ -1,0 +1,10 @@
+proc/self
+proc/send
+proc/recv
+proc/join
+proc/detach
+proc/recv
+proc/spawn
+42
+309-outside-run.slight: unhandled: (proc/self)
+exit: 1

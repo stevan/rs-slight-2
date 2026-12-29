@@ -1,0 +1,18 @@
+; process 1 stuck with nothing able to run is an error, which lists who's left
+(pprint (try (lambda () (proc/run (lambda () (let a (fork (proc/recv))) (proc/recv))))
+             (lambda (e) e)))
+
+(defun waiters (n) (when (< 0 n) (let c (fork (proc/recv))) (waiters (dec n))))
+(pprint (try (lambda () (proc/run (lambda () (waiters 12) (proc/recv)))) caddr))
+
+(print (handle (lambda () (proc/run (lambda () (proc/recv))))
+               (lambda (e k) (resume k "repaired"))))
+
+(pprint (proc/run (lambda ()
+    (let a (fork (proc/run (lambda () (proc/recv)))))
+    (try (lambda () (proc/join a)) (lambda (e) e)))))
+
+(proc/run (lambda ()
+    (let a (fork (proc/recv)))
+    (let b (fork (proc/recv)))
+    (proc/join b)))

@@ -88,6 +88,58 @@ done
 42
 ```
 
+## Processes
+
+A process is a thread with a mailbox. Processes share nothing, and state is
+a loop's arguments. These work inside `proc/run`; outside one they're
+performed, as `(proc/self)`, for a handler to take.
+
+- `(proc/run thunk)` runs `thunk` as process 1, and gives its value once
+  nothing can run. If process 1 is waiting then, it's the error `deadlock`.
+- `(fork body ...)` starts a process running the body, and gives its pid.
+  `(proc/self)` is your own.
+- `(proc/send pid message)` never waits. `(proc/recv)` takes the oldest
+  message, waiting for one. Both let the others run first, as does
+  `proc/join`; a process that calls none of them isn't interrupted.
+- `(recv (pattern body ...) ...)` is `match` on the next message, except
+  that one nothing fits is dropped, and printed by `proc/dead-letter`,
+  which a program may define.
+- `(proc/join pid)` waits for a process and gives its value, or raises its
+  error. Once it's over only its parent can, and only once.
+- A `fork` that isn't the last form of a body is detached: nothing keeps its
+  result. `(proc/detach pid)` does the same by hand.
+- A process that fails ends alone, and says so if nobody is joining it.
+- A handler doesn't see these calls inside `proc/run`, and a payload that
+  nothing in the process handles is the error `unhandled`.
+
+```slight
+(defun counter (n)
+    (recv
+        ((:add m)   (counter (+ n m)))
+        ((:get to)  (proc/send to n) (counter n))
+        (:stop      n)))
+
+(print (proc/run (lambda ()
+    (let me (proc/self))
+    (let c (fork (counter 0)))
+    (proc/send c '(add 5))
+    (proc/send c (list :get me))
+    (let seen (proc/recv))
+    (proc/send c :stop)
+    (list seen (proc/join c)))))
+(proc/run (lambda ()
+    (let broken (fork (car 5)))
+    (print (try (lambda () (proc/join broken)) cadr))))
+```
+
+```output
+(5 5)
+not-a-pair
+```
+
+`(ctl/dotimes from to f)` calls `f` with each number from `from` up to, and
+not with, `to`.
+
 ## Builtins
 
 - Arithmetic, on two numbers: `+ - * %`. `inc` and `dec`.
@@ -101,7 +153,8 @@ done
   `(str/join sep items)`.
 - Output: `(print a b ...)` writes text and a newline; `(pprint x)` writes
   a value as a program would.
-- `@ARGV` is the list of the program's arguments.
+- `@ARGV` is the list of the program's arguments, those that read as
+  numbers being numbers.
 
 ```slight
 (define primes (list 2 3 5 7 11))

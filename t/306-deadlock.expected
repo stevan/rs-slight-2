@@ -1,0 +1,6 @@
+(error deadlock (1 2))
+(1 2 3 4 5 6 7 8 9 10 11 12 13)
+repaired
+(error deadlock (1))
+306-deadlock.slight: unhandled: (error deadlock (1 2 3))
+exit: 1

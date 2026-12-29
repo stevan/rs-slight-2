@@ -21,6 +21,9 @@ pub const LIST: u32 = 7;
 pub const CARET: u32 = 8;
 pub const ANY: u32 = 9;
 pub const BIND: u32 = 10;
+/// The pattern of the clause `recv` adds, whose "body" is
+/// `(proc/dead-letter recv)`: the global, and the list of the `recv` itself.
+pub const AGAIN: u32 = 11;
 
 /// In a lambda's first word, above its number of fixed parameters.
 pub const REST: i32 = 2;
@@ -99,6 +102,8 @@ impl<'a> Resolver<'a> {
                     | "cond"
                     | "case"
                     | "match"
+                    | "fork"
+                    | "recv"
             )
         })
     }
@@ -266,6 +271,11 @@ impl<'a> Resolver<'a> {
                     self.scope.push(name);
                 }
                 parts.push((binds, value));
+            } else if self.head(form) == Some("fork") && i + 1 < forms.len() {
+                // Nothing holds the pid to join with, so it's detached.
+                self.deeper()?;
+                parts.push((false, self.fork(form, "%fork-detached")?));
+                self.depth -= 1;
             } else {
                 parts.push((false, self.resolve(form)?));
             }
@@ -322,10 +332,58 @@ impl<'a> Resolver<'a> {
         Ok(self.code(Word::op(LET), rest))
     }
 
+    /// `(fork body ...)` starts a process that runs the body.
+    fn fork(&mut self, form: Word, spawn: &str) -> Result<Word, String> {
+        let items = self.items(form);
+        if items.len() < 2 {
+            return Err(self.complain("fork expects (fork body ...)", form));
+        }
+        let thunk = self.lambda(None, Word::NIL, &items[1..])?;
+        Ok(self.builtin_call(spawn, &[thunk]))
+    }
+
+    /// A call of a builtin, whatever the program calls its own.
+    fn builtin_call(&mut self, name: &str, args: &[Word]) -> Word {
+        let i = BUILTINS
+            .iter()
+            .position(|b| b.name == name)
+            .expect("a builtin");
+        let mut call = vec![Word::builtin(i as u32)];
+        call.extend_from_slice(args);
+        let parts = self.list(&call);
+        self.code(Word::int(args.len() as i32), parts)
+    }
+
     fn matching(&mut self, items: &[Word]) -> Result<Word, String> {
         let subject = self.resolve(items[1])?;
+        let clauses = self.clauses(&items[2..])?;
+        Ok(self.match_node(subject, &clauses))
+    }
+
+    /// A `match` on the next message, with one more clause, which drops it
+    /// and comes back to the start.
+    fn receive(&mut self, items: &[Word]) -> Result<Word, String> {
+        let subject = self.builtin_call("proc/recv", &[]);
+        let mut clauses = self.clauses(&items[1..])?;
+        let letter = self.syms.intern("proc/dead-letter");
+        let letter = Word::global(self.globals.slot(letter));
+        let again = self.code(Word::NIL, Word::NIL);
+        let drop = self.code(letter, again);
+        clauses.push(self.code(Word::op(AGAIN), drop));
+        let node = self.match_node(subject, &clauses);
+        self.heap.set_car(again, node);
+        Ok(node)
+    }
+
+    fn match_node(&mut self, subject: Word, clauses: &[Word]) -> Word {
+        let clauses = self.list(clauses);
+        let rest = self.code(subject, clauses);
+        self.code(Word::op(MATCH), rest)
+    }
+
+    fn clauses(&mut self, forms: &[Word]) -> Result<Vec<Word>, String> {
         let mut clauses = Vec::new();
-        for &clause in &items[2..] {
+        for &clause in forms {
             let parts = self.clause(clause)?;
             let outer = self.scope.len();
             let mut asked = Vec::new();
@@ -340,9 +398,7 @@ impl<'a> Resolver<'a> {
             self.scope.truncate(outer);
             clauses.push(self.code(pattern, body));
         }
-        let clauses = self.list(&clauses);
-        let rest = self.code(subject, clauses);
-        Ok(self.code(Word::op(MATCH), rest))
+        Ok(clauses)
     }
 
     /// Puts a name a pattern binds in scope. Those from `outer` on are the
@@ -536,6 +592,14 @@ impl<'a> Resolver<'a> {
                     return Err(self.complain(shape, form));
                 }
                 self.matching(&items)?
+            }
+            Some("fork") => self.fork(form, "%fork")?,
+            Some("recv") => {
+                if items.len() < 2 {
+                    let shape = "recv expects (recv (pattern body ...) ...)";
+                    return Err(self.complain(shape, form));
+                }
+                self.receive(&items)?
             }
             Some("lambda") => {
                 let name = items.get(1).copied().filter(|&n| Self::is_symbol(n));

@@ -1,0 +1,24 @@
+; an uncaught error ends the process that made it, and no other
+(print (proc/run (lambda ()
+    (fork (car 5))
+    (fork (proc/recv) (print "not reached"))
+    (fork (print "others carry on"))
+    (proc/send (proc/self) 1)
+    (proc/recv)
+    3)))
+
+; process 1's error is raised from proc/run, once nothing else can run
+(pprint (try (lambda ()
+                 (proc/run (lambda ()
+                     (let a (fork (proc/recv) (print "a still runs")))
+                     (proc/send a 1)
+                     (car 5))))
+             (lambda (e) (list :caught e))))
+
+(proc/run (lambda ()
+    (let me (proc/self))
+    (fork (print "joiner: " (try (lambda () (proc/join me)) cadr)))
+    (proc/send me 1)
+    (proc/recv)
+    (cdr 5)))
+(print "not reached")

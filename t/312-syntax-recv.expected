@@ -1,0 +1,2 @@
+312-syntax-recv.slight: recv expects (recv (pattern body ...) ...): (recv)
+exit: 1

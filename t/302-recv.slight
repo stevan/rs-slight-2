@@ -1,0 +1,42 @@
+; recv takes the next message that fits, and drops those before it
+(defun eater (total)
+    (recv
+        ((:add n) (eater (+ total n)))
+        (:stop total)))
+
+(pprint (proc/run (lambda ()
+    (let c (fork (eater 0)))
+    (proc/send c '(add 5))
+    (proc/send c "a \"string\"")
+    (proc/send c (list 1 "s" :k))
+    (proc/send c '(add 10))
+    (proc/send c :stop)
+    (proc/join c))))
+
+; ^name, a rest, and a last clause that fits anything
+(proc/run (lambda ()
+    (let me (proc/self))
+    (let wanted 5)
+    (proc/send me 1)
+    (proc/send me 5)
+    (pprint (recv (^wanted (list :got wanted))))
+    (proc/send me '(many 1 2 3))
+    (pprint (recv ((:many ...items) items)))
+    (proc/send me :odd)
+    (pprint (recv (:even 0) (other (list :other other))))))
+
+; a long run of drops takes no more room than one
+(pprint (proc/run (lambda ()
+    (defun flood (n to)
+        (when (< 0 n) (proc/send to :noise) (flood (dec n) to)))
+    (let me (proc/self))
+    (flood 3 me)
+    (proc/send me :signal)
+    (recv (:signal :heard)))))
+
+; a program may say what becomes of them
+(defun proc/dead-letter (message) (print "kept " message))
+(proc/run (lambda ()
+    (proc/send (proc/self) 1)
+    (proc/send (proc/self) 2)
+    (print (recv (2 :two)))))

@@ -1,0 +1,10 @@
+(child-failed (error not-a-pair 5))
+(got "boom")
+process 2 died: (error not-a-pair 5)
+after
+(error not-a-pair 5)
+(unhandled (no-such-effect))
+process 2 died: (error made-up)
+process 3 died: (error unhandled 5)
+process 4 died: (error not-a-pair 6)
+not-a-pair

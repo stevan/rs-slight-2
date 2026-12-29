@@ -1,0 +1,39 @@
+; a result is held for the parent until it joins, once
+(defun show (thunk) (pprint (try thunk (lambda (e) e))))
+
+(proc/run (lambda ()
+    (let a (fork 1))
+    (let b (fork (show (lambda () (proc/join a)))))   ; not its parent, but waiting
+    (show (lambda () (proc/join a)))
+    (show (lambda () (proc/join a)))
+    (let c (fork 3))
+    (proc/send (proc/self) 1)
+    (proc/recv)
+    (let d (fork (show (lambda () (proc/join c)))))   ; too late for any but the parent
+    (proc/join d)
+    (show (lambda () (proc/join c)))))
+
+; detached: by hand, or a fork nobody keeps; joined only while it runs
+(proc/run (lambda ()
+    (let a (fork 1))
+    (proc/detach a)
+    (show (lambda () (proc/join a)))
+    (let b (fork 2))
+    (proc/detach b)
+    (proc/send (proc/self) 1)
+    (proc/recv)
+    (show (lambda () (proc/join b)))
+    (let c (fork 3))
+    (proc/send (proc/self) 1)
+    (proc/recv)
+    (pprint (proc/detach c))
+    (show (lambda () (proc/join c)))
+    (fork 4)
+    (pprint (proc/detach 99))
+    (pprint (proc/detach (proc/self)))))
+
+(pprint (proc/run (lambda ()
+    (let kept (fork :wanted))
+    (let dropped (proc/detach (fork :unwanted)))
+    (list (map proc/join (list kept))
+          (try (lambda () (proc/join dropped)) cadr)))))

@@ -5,30 +5,30 @@
 //! A frame chain ends in `()`, and is one segment. `k` is the current one, and
 //! `m` the meta-stack of those beneath it, each with the handler that was
 //! installed above it. `handle`, `perform` and `resume` move whole segments,
-//! so they cost the same however deep the stack is.
+//! so they cost the same however deep the stack is. A process is the segments
+//! above its scheduler's prompt (see `sched`).
 
 use std::io::Write;
 
 use crate::builtins::{equal, BUILTINS};
 use crate::heap::{Heap, Kind};
 use crate::resolver::{self, NAMED, REST};
+use crate::sched::{Sched, Stack};
 use crate::symbols::{Globals, Symbols};
 use crate::word::{Tag, Word};
 
-/// What stops a step. An error of the machine's is performed, as
-/// `(error kind detail)`; with no kind, the detail is a payload that there
+/// What stops a step: an error of the machine's, performed as
+/// `(error kind detail)`; a payload to perform as it is; or one that there
 /// was no handler for.
-pub struct Fault {
-    kind: Option<&'static str>,
-    detail: Word,
+pub enum Fault {
+    Error(&'static str, Word),
+    Raise(Word),
+    Unhandled(Word),
 }
 
 impl Fault {
     pub fn new(kind: &'static str, detail: Word) -> Fault {
-        Fault {
-            kind: Some(kind),
-            detail,
-        }
+        Fault::Error(kind, detail)
     }
 }
 
@@ -45,6 +45,8 @@ pub struct Machine<'o> {
     k: Word,
     m: Word,
     returning: bool,
+    /// The `proc/run`s under way, the innermost last.
+    pub(crate) scheds: Vec<Sched>,
     /// A builtin's arguments, while it runs.
     args: Vec<Word>,
     /// Collect before every nth step (D6); 0 for only when needed.
@@ -64,6 +66,7 @@ impl<'o> Machine<'o> {
             k: Word::NIL,
             m: Word::NIL,
             returning: false,
+            scheds: Vec::new(),
             args: Vec::new(),
             stress: 0,
             until_stress: 0,
@@ -84,7 +87,9 @@ impl<'o> Machine<'o> {
     fn collect(&mut self) {
         let roots = [self.c, self.e, self.k, self.m];
         let globals = self.globals.values.iter().copied();
-        self.heap.collect(roots.into_iter().chain(globals));
+        let processes = self.scheds.iter().flat_map(Sched::roots);
+        self.heap
+            .collect(roots.into_iter().chain(globals).chain(processes));
     }
 
     /// Runs one top-level form's code. An error is the payload that nothing
@@ -95,6 +100,7 @@ impl<'o> Machine<'o> {
         self.k = Word::NIL;
         self.m = Word::NIL;
         self.returning = false;
+        self.scheds.clear();
         loop {
             let mut due = self.heap.begin_step();
             if self.stress > 0 {
@@ -116,9 +122,14 @@ impl<'o> Machine<'o> {
             } else if self.k != Word::NIL {
                 self.step_return()
             } else if self.m != Word::NIL {
-                // A body has finished: its value goes to `handle`'s caller.
-                self.leave_segment();
-                Ok(())
+                if self.at_prompt() {
+                    self.finish(Ok(self.c))
+                } else {
+                    // A body has finished: its value goes to `handle`'s
+                    // caller.
+                    self.leave_segment();
+                    Ok(())
+                }
             } else {
                 self.c = Word::NIL;
                 return Ok(());
@@ -137,18 +148,29 @@ impl<'o> Machine<'o> {
         self.heap.cons(error, rest)
     }
 
+    /// The payload a fault is performed as.
+    pub(crate) fn payload(&mut self, fault: Fault) -> Result<Word, Fault> {
+        match fault {
+            Fault::Error(kind, detail) => Ok(self.error(kind, detail)),
+            Fault::Raise(payload) => Ok(payload),
+            unhandled => Err(unhandled),
+        }
+    }
+
     /// Performs a fault. `k` is what was waiting for the value of whatever
     /// failed, so a handler can resume with a replacement.
     fn throw(&mut self, mut fault: Fault) -> Result<(), Word> {
         loop {
-            let Some(kind) = fault.kind else {
-                return Err(fault.detail);
+            let payload = match fault {
+                Fault::Error(kind, detail) => self.error(kind, detail),
+                Fault::Raise(payload) => payload,
+                Fault::Unhandled(payload) => return Err(payload),
             };
-            let payload = self.error(kind, fault.detail);
             match self.perform(payload) {
                 Ok(()) => return Ok(()),
-                // The handler couldn't be called. Each turn takes one off,
-                // so this ends.
+                // The handler couldn't be called, or the next process has an
+                // error waiting. Each turn takes a handler or a process's
+                // turn off, so this ends.
                 Err(next) => fault = next,
             }
         }
@@ -160,8 +182,57 @@ impl<'o> Machine<'o> {
         self.m = self.heap.alloc(Kind::Prompt, handler, below);
     }
 
+    /// Whether the segment beneath is a scheduler, not a `handle`.
+    fn at_prompt(&self) -> bool {
+        self.heap.car(self.m) == Word::SCHED
+    }
+
+    /// The scheduler's prompt, with nothing above it yet.
+    pub(crate) fn enter_prompt(&mut self) {
+        self.enter_segment(Word::SCHED);
+        self.k = Word::NIL;
+    }
+
+    /// Cuts off everything above the nearest scheduler's prompt. It costs by
+    /// the handlers in between, not by how deep the calls are.
+    pub(crate) fn suspend(&mut self) -> Stack {
+        let k = std::mem::replace(&mut self.k, Word::NIL);
+        let mut segments = Word::NIL;
+        if !self.at_prompt() {
+            segments = self.m;
+            let mut at = self.m;
+            loop {
+                let below = self.heap.cdr(at);
+                at = self.heap.cdr(below);
+                if self.heap.car(at) == Word::SCHED {
+                    self.heap.set_cdr(below, Word::NIL);
+                    break;
+                }
+            }
+            self.m = at;
+        }
+        Stack { k, segments }
+    }
+
+    /// Joins a suspended process back on, above the prompt.
+    pub(crate) fn restore(&mut self, stack: Stack) {
+        self.k = stack.k;
+        if stack.segments != Word::NIL {
+            let mut at = stack.segments;
+            loop {
+                let below = self.heap.cdr(at);
+                at = self.heap.cdr(below);
+                if at == Word::NIL {
+                    self.heap.set_cdr(below, self.m);
+                    break;
+                }
+            }
+            self.m = stack.segments;
+        }
+    }
+
     /// Goes back to the segment beneath, and gives the handler between.
-    fn leave_segment(&mut self) -> Word {
+    pub(crate) fn leave_segment(&mut self) -> Word {
         let [handler, below] = self.heap.get(self.m);
         let [k, rest] = self.heap.get(below);
         self.heap.free(self.m);
@@ -179,10 +250,17 @@ impl<'o> Machine<'o> {
 
     pub fn perform(&mut self, payload: Word) -> Result<(), Fault> {
         if self.m == Word::NIL {
-            return Err(Fault {
-                kind: None,
-                detail: payload,
-            });
+            return Err(Fault::Unhandled(payload));
+        }
+        if self.at_prompt() {
+            // Nothing in the process handled it, so it's the process's end.
+            let error = self.syms.intern("error");
+            let payload = if self.heap.is_pair(payload) && self.heap.car(payload) == error {
+                payload
+            } else {
+                self.error("unhandled", payload)
+            };
+            return self.finish(Err(payload));
         }
         let frames = self.k;
         let handler = self.leave_segment();
@@ -208,7 +286,7 @@ impl<'o> Machine<'o> {
     }
 
     /// A call the machine makes itself, of values it already has.
-    fn invoke(&mut self, callee: Word, args: &[Word]) -> Result<(), Fault> {
+    pub(crate) fn invoke(&mut self, callee: Word, args: &[Word]) -> Result<(), Fault> {
         let mut acc = self.start(callee, args.len())?;
         for &arg in args {
             acc = self.heap.cons(arg, acc);
@@ -272,7 +350,7 @@ impl<'o> Machine<'o> {
         })
     }
 
-    fn give(&mut self, value: Word) {
+    pub(crate) fn give(&mut self, value: Word) {
         self.c = value;
         self.returning = true;
     }
@@ -475,6 +553,20 @@ impl<'o> Machine<'o> {
                 }
                 let [clause, others] = self.heap.get(clauses);
                 let [pattern, body] = self.heap.get(clause);
+                if pattern == Word::op(resolver::AGAIN) {
+                    // `recv`'s last clause: the message goes to
+                    // `proc/dead-letter`, and then the `recv` runs again.
+                    let [letter, again] = self.heap.get(body);
+                    let Some(letter) = self.atom(letter) else {
+                        let Tag::Global(slot) = letter.tag() else {
+                            unreachable!("a global");
+                        };
+                        return Err(Fault::new("unbound", self.globals.name(slot)));
+                    };
+                    self.pop::<2>();
+                    self.push(Kind::Seq, again, &[self.e]);
+                    return self.invoke(letter, &[value]);
+                }
                 let mut env = self.e;
                 match self.fits(pattern, value, &mut env) {
                     Ok(true) => {

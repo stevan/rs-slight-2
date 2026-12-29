@@ -1,0 +1,9 @@
+process 2 died: (error not-a-pair 5)
+others carry on
+3
+process 1 died: (error not-a-pair 5)
+a still runs
+(caught (error not-a-pair 5))
+joiner: not-a-pair
+304-failed-unjoined.slight: unhandled: (error not-a-pair 5)
+exit: 1

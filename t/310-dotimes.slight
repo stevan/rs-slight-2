@@ -1,0 +1,7 @@
+; ctl/dotimes stops short of `to`, and gives ()
+(pprint (ctl/dotimes 1 4 (lambda (n) (print n) n)))
+(pprint (ctl/dotimes 4 4 (lambda (n) (print n))))
+(pprint (ctl/dotimes 5 4 (lambda (n) (print n))))
+(pprint (ctl/dotimes 0 2.5 (lambda (n) (print n))))
+(defun nothing (n) n)
+(print (ctl/dotimes 0 1000000 nothing))

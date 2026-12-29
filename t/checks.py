@@ -25,7 +25,7 @@ OLD = os.path.abspath(os.path.join(ROOT, 'build', 'oracle', 'slight'))
 
 def says(path):
     """What the first rs-slight prints of a program, as t/run.sh has it,
-    without the stack trace of an uncaught error (D5)."""
+    without the stack trace of an uncaught error or a dead process (D5)."""
     folder, name = os.path.split(path)
     stem = path[:-len('.slight')]
     stdin = stem + '.stdin'
@@ -38,7 +38,7 @@ def says(path):
             args = [a for line in re.findall(r'^; args: (.*)$', f.read(), re.M) for a in line.split()]
     with open(stdin if os.path.exists(stdin) else os.devnull, 'rb') as given:
         r = subprocess.run([OLD, name] + args, cwd=folder, stdin=given, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=60)
-    out = re.sub(rb'(: unhandled: [^\n]*\n)(    [^\n]*\n)+', rb'\1', r.stdout)
+    out = re.sub(rb'((?:: unhandled|^process \d+ died): [^\n]*\n)(    [^\n]*\n)+', rb'\1', r.stdout, flags=re.M)
     return out + (f'exit: {r.returncode}\n'.encode() if r.returncode else b'')
 
 

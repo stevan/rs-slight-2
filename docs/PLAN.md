@@ -9,8 +9,8 @@ is one sub-agent's work, sized so that few of them have to read in.
 |---|---|---|
 | 1 | The core | built |
 | 2 | Handlers and `match` | built |
-| 3 | Processes | next |
-| 4 | Text, dictionaries and standard input | outlined |
+| 3 | Processes | built |
+| 4 | Text, dictionaries and standard input | next |
 | 5 | Records and generic functions | outlined |
 | 6 | Step back | outlined |
 

@@ -1,0 +1,18 @@
+; a process may end with messages unread, and one that's over takes no more
+(print (proc/run (lambda ()
+    (let me (proc/self))
+    (let a (fork (proc/send me :x) (proc/send me :y) (proc/send me :z) 2))
+    (proc/recv))))
+
+(print (proc/run (lambda ()
+    (let a (fork 1))
+    (proc/join a)
+    (proc/send a :late)
+    (proc/send 99 :nobody)
+    (proc/send 0 :nobody))))
+
+; process 1 is done, so those still waiting are dropped
+(print (proc/run (lambda ()
+    (let a (fork (proc/recv) 2))
+    (print "bye")
+    1)))

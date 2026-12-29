@@ -112,3 +112,29 @@ uses `^name`, but the plan asks for patterns of each kind, and without it
 nothing needs `error?` (D4). Rejected: a syntax error for `^name`. Until
 step 5, `(space/class ...)` in a pattern is an ordinary list whose first
 item is bound.
+
+## Processes (step 3)
+
+**D17. The whole scheduler is Rust, and a parked process is not a cell.**
+*(Default)* The plan puts the run queue and mailboxes there; with them,
+join and detach are a few lines more, where a half in slight would want
+dictionaries, which are step 4's. A process is its frames and the segments
+above its scheduler's prompt, cut off and joined on without copying, and
+held in the scheduler's tables, so it takes none of the two heap kinds left.
+A pid is a number, and past 2^30 a float. Rejected: `Process.slight`, as the
+first one has.
+
+**D18. A process call is not an effect inside `proc/run`.** *(Default)* The
+first one performs each, so a `handle` inside a process sees `(proc/send 2
+x)`, and a payload nothing in the process handles is passed to a handler
+around `proc/run`. Here the calls go straight to the scheduler, and such a
+payload ends the process as `unhandled`. Outside a run they're performed, as
+in the first. No wanted program looks. Rejected: decoding effects at the
+prompt, and performing from below it with a continuation to resume.
+
+**D19. What processes leave out.** *(Default, from D4)* A share of steps,
+`proc/yield`, `proc/spawn` by name, `proc/parent`, `proc/kill`, monitors,
+timers and joining several. `proc/run` takes one argument. `proc/ask` and
+`proc/reply` are step 5's. A process that dies says `process N died:
+PAYLOAD` on stdout without the first one's trace, which `t/checks.py` drops
+from the oracle's output as D13 does.

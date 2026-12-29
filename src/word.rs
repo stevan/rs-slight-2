@@ -41,6 +41,8 @@ impl Word {
     pub const FALSE: Word = immediate(SPECIAL, 2);
     /// A marker that is never a user value.
     pub const UNBOUND: Word = immediate(SPECIAL, 3);
+    /// The handler that marks a scheduler's prompt: never a user value.
+    pub const SCHED: Word = immediate(SPECIAL, 4);
 
     pub fn int(n: i32) -> Word {
         Word(((n as u32) << 1) | 1)

@@ -1,0 +1,2 @@
+311-syntax-fork.slight: fork expects (fork body ...): (fork)
+exit: 1

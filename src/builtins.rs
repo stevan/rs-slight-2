@@ -53,6 +53,16 @@ builtins! {
     "perform" "ctl/perform" Some(1), false, |m, a| m.perform(a[0]).map(|()| Word::UNBOUND);
     "resume" "ctl/resume" Some(2), false, |m, a| m.resume(a[0], a[1]).map(|()| Word::UNBOUND);
     "raise" "err/raise" Some(1), false, |_, a| Err(Fault::new("raised", a[0]));
+    "proc/run" "proc/run" Some(1), false, |m, a| m.proc_run(a[0]);
+    "proc/self" "proc/self" Some(0), false, |m, _| m.proc_self();
+    "proc/send" "proc/send" Some(2), false, |m, a| m.proc_send(a[0], a[1]);
+    "proc/recv" "proc/recv" Some(0), false, |m, _| m.proc_recv();
+    "proc/join" "proc/join" Some(1), false, |m, a| m.proc_join(a[0]);
+    "proc/detach" "proc/detach" Some(1), false, |m, a| m.proc_detach(a[0]);
+    "proc/dead-letter" "proc/dead-letter" Some(1), false, |m, a| m.dead_letter(a[0]);
+    // What `fork` is: the second is for one whose pid is thrown away.
+    "%fork" "proc/spawn" Some(1), false, |m, a| m.proc_spawn(a[0], false);
+    "%fork-detached" "proc/spawn" Some(1), false, |m, a| m.proc_spawn(a[0], true);
     "print" "io/print" None, false, print;
     "pprint" "io/pprint" Some(1), false, pprint;
     "concat" "str/concat" None, true, concat;

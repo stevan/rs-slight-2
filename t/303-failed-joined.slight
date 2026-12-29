@@ -1,0 +1,34 @@
+; a process that fails raises its error in whoever joins it
+(pprint (proc/run (lambda ()
+    (let c (fork (car 5)))
+    (try (lambda () (proc/join c)) (lambda (e) (list :child-failed e))))))
+
+(pprint (proc/run (lambda ()
+    (let c (fork (raise "boom")))
+    (handle (lambda () (list :got (perform :x)))
+            (lambda (p k) (resume k (try (lambda () (proc/join c)) caddr)))))))
+
+; nobody was joining it, so it says so; its parent may join it still
+(pprint (proc/run (lambda ()
+    (let c (fork (car 5)))
+    (proc/send (proc/self) 1)
+    (proc/recv)
+    (print "after")
+    (try (lambda () (proc/join c)) (lambda (e) e)))))
+
+; an effect nothing handles, and one that looks like an error
+(pprint (proc/run (lambda ()
+    (let c (fork (perform (list :no-such-effect))))
+    (try (lambda () (proc/join c)) cdr))))
+(proc/run (lambda ()
+    (let a (fork (perform (list 'error :made-up))))
+    (let b (fork (try (lambda () (perform 5)) (lambda (e) e))))
+    (let c (fork (handle (lambda () (handle (lambda () (car 6)) (lambda (e k) (resume k (perform e)))))
+                         (lambda (e k) (resume k (perform e))))))
+    1))
+
+; try inside a process, after it has waited
+(pprint (proc/run (lambda ()
+    (let c (fork (try (lambda () (let m (proc/recv)) (car m)) cadr)))
+    (proc/send c 3)
+    (proc/join c))))

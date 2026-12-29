@@ -110,3 +110,35 @@ fn endless_nesting_of_handlers_runs_out_of_memory() {
     let (_, result, _) = run("(defun f () (handle f list)) (f)");
     assert_eq!(result, Err("unhandled: (error out-of-memory ())".into()));
 }
+
+#[test]
+fn forking_and_forgetting_leaves_nothing_behind() {
+    // Each turn: a child nobody keeps, one detached by hand, one joined, one
+    // that drops a message and one that waits with mail it never reads until
+    // told to go. Each gives a list, so a result that's held is seen.
+    let turns = |n: u32| {
+        let (out, result, bytes) = run(&format!(
+            "(defun proc/dead-letter (m) m)
+             (defun child (i) (list i i i i))
+             (defun serve (i)
+                 (when (< i {n})
+                     (fork (child i))
+                     (proc/detach (fork (child i)))
+                     (proc/join (fork (child i)))
+                     (let picky (fork (recv (:go (child i)))))
+                     (proc/send picky (child i))
+                     (proc/send picky (child i))
+                     (proc/send picky :go)
+                     (proc/send picky (child i))
+                     (proc/send (proc/self) (child i))
+                     (proc/recv)
+                     (proc/detach picky)
+                     (serve (inc i))))
+             (proc/run (lambda () (serve 0)))
+             (print :done)"
+        ));
+        assert_eq!((out.as_str(), result), ("done\n", Ok(())));
+        bytes
+    };
+    assert_eq!(turns(1_000), turns(100_000));
+}

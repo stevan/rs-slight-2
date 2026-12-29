@@ -1,0 +1,39 @@
+; spawn, self, send, recv and join
+(print (proc/run (lambda ()
+    (let me (proc/self))
+    (let child (fork
+        (print "child " (proc/self))
+        (proc/send me (list :from (proc/self)))
+        5))
+    (print "forked " child)
+    (pprint (proc/recv))
+    (print "joined " (proc/join child))
+    (pprint (proc/send child :too-late))
+    :done)))
+
+; state is a loop's arguments
+(defun counter (n)
+    (let msg (proc/recv))
+    (case (car msg)
+        (:add (counter (+ n (cadr msg))))
+        (:get (proc/send (cadr msg) n) (counter n))
+        (:stop n)))
+
+(pprint (proc/run (lambda ()
+    (let c (fork (counter 0)))
+    (proc/send c (list :add 5))
+    (proc/send c (list :add 10))
+    (proc/send c (list :get (proc/self)))
+    (let seen (proc/recv))
+    (proc/send c (list :stop))
+    (list seen (proc/join c)))))
+
+; a run inside a process has its own pids, and the outer one waits
+(pprint (proc/run (lambda ()
+    (let other (fork (print "outer child")))
+    (let inner (proc/run (lambda ()
+        (list (proc/self) (proc/join (fork (proc/self)))))))
+    (print "inner over")
+    (list (proc/self) inner (proc/join other)))))
+
+(pprint (proc/run proc/self))

@@ -61,6 +61,12 @@
         ((nil? items) (%too-short n))
         (#true (%not-a-list items))))
 
+; From `from` up to, and not with, `to`.
+(defun ctl/dotimes (from to f)
+    (when (< from to)
+        (f from)
+        (ctl/dotimes (+ from 1) to f)))
+
 ; A handler that doesn't resume an error, and passes anything else outward.
 (defun try (thunk on-error)
     (handle thunk

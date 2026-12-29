@@ -1,0 +1,11 @@
+; outside proc/run, a process call is an effect that only a handler knows
+(defun ask (thunk) (pprint (handle thunk (lambda (e k) (car e)))))
+(ask (lambda () (proc/self)))
+(ask (lambda () (proc/send 1 2)))
+(ask (lambda () (proc/recv)))
+(ask (lambda () (proc/join 1)))
+(ask (lambda () (proc/detach 1)))
+(ask (lambda () (recv (x x))))
+(ask (lambda () (fork 1)))
+(print (handle (lambda () (+ 1 (proc/self))) (lambda (e k) (resume k 41))))
+(try (lambda () (proc/self)) (lambda (e) e))
